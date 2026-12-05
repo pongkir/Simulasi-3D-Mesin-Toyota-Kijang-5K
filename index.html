@@ -1,0 +1,2808 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulasi 3D Mesin Toyota Kijang 5K — 1.5L OHV Pushrod 4-Silinder</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Three.js r128 & OrbitControls CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            kijang: {
+              bg: '#070a10',
+              panel: 'rgba(11, 17, 29, 0.84)',
+              cyan: '#06b6d4',
+              amber: '#f59e0b',
+              red: '#ef4444'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #070a10;
+      color: #e2e8f0;
+      font-family: 'Inter', sans-serif;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      background: radial-gradient(circle at 50% 42%, #131d31 0%, #080c15 62%, #05070c 100%);
+    }
+
+    /* Scrollbar ramping */
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.35);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.4);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(245, 158, 11, 0.7);
+    }
+
+    /* Slider teknik otomotif */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.95);
+      border: 1px solid rgba(71, 85, 105, 0.55);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #06b6d4;
+      border: 2px solid #e0f2fe;
+      box-shadow: 0 0 10px rgba(6, 182, 212, 0.8);
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+
+    input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.16);
+      background: #22d3ee;
+    }
+
+    input[type="range"].throttle-slider::-webkit-slider-thumb {
+      background: #f59e0b;
+      border-color: #fef3c7;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.85);
+    }
+
+    input[type="range"].vol-slider {
+      height: 4px;
+    }
+    input[type="range"].vol-slider::-webkit-slider-thumb {
+      width: 12px;
+      height: 12px;
+    }
+
+    /* Panel Glassmorphism */
+    .glass-panel {
+      background: rgba(10, 16, 28, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 0 14px 38px rgba(0, 0, 0, 0.60), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    /* Pin Hotspot 3D */
+    .hotspot-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 15;
+      pointer-events: auto;
+      transition: opacity 0.2s ease, transform 0.15s ease;
+    }
+    .hotspot-pin:hover {
+      z-index: 25;
+      transform: translate(-50%, -50%) scale(1.07);
+    }
+    .hotspot-pulse {
+      animation: pulseRing 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      75% { transform: scale(1.85); opacity: 0; }
+      100% { transform: scale(1.85); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Kanvas 3D Fullscreen -->
+  <div id="canvas-container"></div>
+
+  <!-- Layer Overlay Hotspot Label 3D -->
+  <div id="hotspot-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- HEADER ATAS -->
+  <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Judul & Spesifikasi Mesin -->
+    <div class="glass-panel rounded-xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-amber-500/25 via-red-600/20 to-cyan-500/25 border border-amber-400/45 flex items-center justify-center shadow-inner">
+        <span class="font-mono font-extrabold text-sm text-amber-300">5K</span>
+      </div>
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-xs sm:text-sm font-extrabold tracking-wide text-slate-100">MESIN TOYOTA KIJANG 5K (1.5L OHV)</h1>
+          <span class="hidden sm:inline-block text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">1486cc • 4-SIL • PUSHROD 8V</span>
+        </div>
+        <p class="text-[11px] text-slate-400 hidden md:block">Bore 80.5 × Stroke 73.0 mm • Non-Crossflow Karburator Aisin • Delco FO 1-3-4-2</p>
+      </div>
+    </div>
+
+    <!-- Indikator Firing Order Delco & Kontrol Suara -->
+    <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-3 pointer-events-auto">
+      <div class="flex items-center gap-2 font-mono text-[11px]">
+        <span class="text-[10px] uppercase tracking-wider text-slate-400 hidden sm:inline">FO DELCO:</span>
+        <div class="flex items-center gap-1.5">
+          <span id="fo-led-1" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-bold transition-all duration-75">1</span>
+          <span class="text-slate-600">-</span>
+          <span id="fo-led-3" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-bold transition-all duration-75">3</span>
+          <span class="text-slate-600">-</span>
+          <span id="fo-led-4" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-bold transition-all duration-75">4</span>
+          <span class="text-slate-600">-</span>
+          <span id="fo-led-2" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-bold transition-all duration-75">2</span>
+        </div>
+      </div>
+
+      <div class="h-4 w-px bg-slate-700/80"></div>
+
+      <!-- Kontrol Suara + Volume -->
+      <div class="flex items-center gap-2">
+        <button id="btn-sound" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/90 hover:bg-slate-700/90 text-slate-300 border border-slate-600/50 transition">
+          <svg id="icon-sound-off" class="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6" />
+          </svg>
+          <svg id="icon-sound-on" class="w-3.5 h-3.5 text-amber-400 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+          <span id="label-sound" class="hidden sm:inline">Suara: OFF</span>
+        </button>
+        <div class="hidden md:flex items-center gap-1.5 w-20" title="Volume Suara Mesin">
+          <input id="slider-volume" type="range" min="0" max="100" value="65" class="studio-slider vol-slider" />
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- PANEL KIRI: KONTROL MESIN, MODE INSPEKSI & PRESET KAMERA -->
+  <aside id="left-panel" class="fixed top-16 left-3 z-20 w-[calc(100vw-1.5rem)] sm:w-80 max-h-[calc(100vh-8.75rem)] flex flex-col glass-panel rounded-2xl transition-all duration-300">
+    <!-- Header Panel -->
+    <div class="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-700/50">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">Kontrol & Inspeksi 3D</h2>
+      </div>
+      <button id="toggle-left-panel" class="p-1.5 rounded-lg hover:bg-slate-800/80 text-slate-400 hover:text-white transition" title="Lipat / Buka Panel Kontrol">
+        <svg id="icon-left-chevron" class="w-4 h-4 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 15l-6-6-6 6" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Isi Panel Kiri -->
+    <div id="left-panel-body" class="p-3.5 space-y-3 overflow-y-auto custom-scroll">
+      <!-- Kunci Kontak + Starter & Bukaan Gas -->
+      <div class="bg-slate-900/80 rounded-xl p-3 border border-slate-700/50 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-mono uppercase text-slate-400 block">Kunci Kontak & Starter</span>
+            <span id="engine-status-text" class="text-xs font-bold text-emerald-400">MESIN HIDUP (IDLE)</span>
+          </div>
+          <button id="btn-ignition" class="px-3 py-2 rounded-xl font-bold text-xs tracking-wide bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 shadow-[0_0_15px_rgba(16,185,129,0.25)] hover:bg-emerald-500/30 transition whitespace-nowrap">
+            KONTAK: ON
+          </button>
+        </div>
+
+        <!-- Slider Bukaan Gas Karburator -->
+        <div class="pt-1.5 border-t border-slate-800">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span class="font-medium text-slate-300">Bukaan Gas (Karbu 2-Bbl)</span>
+            <span class="font-mono font-bold text-amber-400"><span id="val-throttle">0</span>%</span>
+          </div>
+          <input id="slider-throttle" type="range" min="0" max="100" value="0" class="studio-slider throttle-slider" />
+          <div class="flex justify-between text-[10px] font-mono text-slate-500 mt-1">
+            <span>IDLE 800</span>
+            <span>TORSI 3.2K</span>
+            <span class="text-rose-400 font-semibold">RED 6.0K</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kecepatan Simulasi: Normal / Slow-Mo 0.15x / Jeda -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold text-slate-300">Kecepatan Simulasi</span>
+          <span id="val-timescale" class="text-[11px] font-mono text-cyan-400">1.00x Normal</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="btn-speed-normal" class="py-2 px-1.5 rounded-lg text-xs font-semibold bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 transition">
+            Normal 1.0x
+          </button>
+          <button id="btn-speed-slow" class="py-2 px-1.5 rounded-lg text-xs font-semibold bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-cyan-500/40 transition">
+            Slow-Mo 0.15x
+          </button>
+          <button id="btn-speed-pause" class="py-2 px-1.5 rounded-lg text-xs font-semibold bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-amber-500/40 transition">
+            Jeda (Pause)
+          </button>
+        </div>
+      </div>
+
+      <!-- Slider Manual Sudut Poros Engkol (0° - 720°) -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-800">
+        <div class="flex items-center justify-between text-[11px] mb-1">
+          <span class="text-slate-400">Sudut Engkol Manual (0°–720°)</span>
+          <span id="val-crank-deg" class="font-mono font-bold text-cyan-300">000°</span>
+        </div>
+        <input id="slider-crank" type="range" min="0" max="719" value="0" class="studio-slider" />
+        <div class="flex justify-between text-[9px] font-mono text-slate-500 mt-1">
+          <span>0° TOP 1</span>
+          <span>180° S3</span>
+          <span>360° TOP 4</span>
+          <span>540° S2</span>
+        </div>
+      </div>
+
+      <!-- Mode Cutaway, Label 3D & Exploded View -->
+      <div class="space-y-2">
+        <span class="text-[11px] font-semibold text-slate-300 block">Mode Inspeksi Visual</span>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-cutaway" class="py-2 px-2.5 rounded-xl text-xs font-semibold bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 transition">
+            Cutaway: ON
+          </button>
+          <button id="btn-hotspots" class="py-2 px-2.5 rounded-xl text-xs font-semibold bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 transition">
+            Label 3D: ON
+          </button>
+        </div>
+
+        <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-slate-300">Exploded View (Terurai)</span>
+            <button id="btn-explode" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-600/60 hover:border-cyan-400/50 transition">
+              OFF
+            </button>
+          </div>
+          <div>
+            <div class="flex justify-between text-[10px] font-mono text-slate-400 mb-1">
+              <span>Jarak Urai Komponen</span>
+              <span id="val-explode">0%</span>
+            </div>
+            <input id="slider-explode" type="range" min="0" max="100" value="0" class="studio-slider" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 6 Preset Sudut Kamera -->
+      <div class="space-y-1.5">
+        <span class="text-[11px] font-semibold text-slate-300 block">6 Preset Sudut Kamera</span>
+        <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+          <button data-cam="isometric" class="cam-preset-btn py-1.5 px-2 rounded-lg bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 font-medium transition">
+            Isometrik
+          </button>
+          <button data-cam="ohv" class="cam-preset-btn py-1.5 px-2 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-cyan-500/40 font-medium transition">
+            Mekanisme OHV
+          </button>
+          <button data-cam="delco" class="cam-preset-btn py-1.5 px-2 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-cyan-500/40 font-medium transition">
+            Delco & Busi
+          </button>
+          <button data-cam="carb" class="cam-preset-btn py-1.5 px-2 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-cyan-500/40 font-medium transition">
+            Karbu & Manifold
+          </button>
+          <button data-cam="front" class="cam-preset-btn py-1.5 px-2 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-cyan-500/40 font-medium transition">
+            Depan (Kipas)
+          </button>
+          <button data-cam="combustion" class="cam-preset-btn py-1.5 px-2 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-cyan-500/40 font-medium transition">
+            Ruang Bakar
+          </button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- PANEL KANAN: STATUS 4 SILINDER, TELEMETRI & KURVA DYNO MINI -->
+  <aside id="right-panel" class="fixed top-16 right-3 z-20 w-[calc(100vw-1.5rem)] sm:w-80 max-h-[calc(100vh-8.75rem)] flex flex-col glass-panel rounded-2xl transition-all duration-300">
+    <!-- Header Panel -->
+    <div class="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-700/50">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">Status 4-Sil & Telemetri 5K</h2>
+      </div>
+      <button id="toggle-right-panel" class="p-1.5 rounded-lg hover:bg-slate-800/80 text-slate-400 hover:text-white transition" title="Lipat / Buka Panel Telemetri">
+        <svg id="icon-right-chevron" class="w-4 h-4 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 15l-6-6-6 6" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Isi Panel Kanan -->
+    <div id="right-panel-body" class="p-3.5 space-y-2.5 overflow-y-auto custom-scroll">
+      <!-- Diagram Status 4 Silinder Real-Time (FO: 1 - 3 - 4 - 2) -->
+      <div class="bg-slate-900/80 rounded-xl p-2.5 border border-slate-800 space-y-2">
+        <div class="flex items-center justify-between text-[10px]">
+          <span class="font-bold text-slate-300 uppercase tracking-wide">4 Silinder (FO: 1-3-4-2)</span>
+          <span id="tel-active-cyl" class="font-mono font-bold text-amber-300">Usaha: Sil 1</span>
+        </div>
+        <div class="grid grid-cols-4 gap-1.5 text-center font-mono">
+          <div id="cyl-card-1" class="rounded-lg p-1.5 bg-slate-950/80 border border-slate-700/70 transition-all duration-75">
+            <div class="flex items-center justify-between text-[9px] text-slate-400 mb-0.5">
+              <span>S1</span>
+              <span id="cyl-spark-1" class="text-[10px] opacity-0">⚡</span>
+            </div>
+            <div id="cyl-badge-1" class="text-[9px] font-bold py-0.5 rounded bg-amber-500/25 text-amber-300">USAHA</div>
+          </div>
+          <div id="cyl-card-2" class="rounded-lg p-1.5 bg-slate-950/80 border border-slate-700/70 transition-all duration-75">
+            <div class="flex items-center justify-between text-[9px] text-slate-400 mb-0.5">
+              <span>S2</span>
+              <span id="cyl-spark-2" class="text-[10px] opacity-0">⚡</span>
+            </div>
+            <div id="cyl-badge-2" class="text-[9px] font-bold py-0.5 rounded bg-slate-500/25 text-slate-300">BUANG</div>
+          </div>
+          <div id="cyl-card-3" class="rounded-lg p-1.5 bg-slate-950/80 border border-slate-700/70 transition-all duration-75">
+            <div class="flex items-center justify-between text-[9px] text-slate-400 mb-0.5">
+              <span>S3</span>
+              <span id="cyl-spark-3" class="text-[10px] opacity-0">⚡</span>
+            </div>
+            <div id="cyl-badge-3" class="text-[9px] font-bold py-0.5 rounded bg-indigo-500/25 text-indigo-300">KOMP</div>
+          </div>
+          <div id="cyl-card-4" class="rounded-lg p-1.5 bg-slate-950/80 border border-slate-700/70 transition-all duration-75">
+            <div class="flex items-center justify-between text-[9px] text-slate-400 mb-0.5">
+              <span>S4</span>
+              <span id="cyl-spark-4" class="text-[10px] opacity-0">⚡</span>
+            </div>
+            <div id="cyl-badge-4" class="text-[9px] font-bold py-0.5 rounded bg-sky-500/25 text-sky-300">HISAP</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panduan Penyetelan Celah Katup TOP 1 / TOP 4 -->
+      <div id="valve-guide-box" class="rounded-xl p-2.5 bg-cyan-500/10 border border-cyan-400/35 text-[11px] space-y-1">
+        <div class="flex items-center justify-between">
+          <span id="valve-guide-title" class="font-bold text-cyan-300">Panduan Setel Klep 5K (TOP 1 / 0°)</span>
+          <span class="font-mono text-[9px] text-slate-400">IN:0.20 EX:0.30mm</span>
+        </div>
+        <p id="valve-guide-text" class="text-[10px] text-slate-300 leading-snug">
+          Katup bebas disetel: <strong class="text-white">Sil 1 (IN &amp; EX)</strong>, <strong class="text-white">Sil 2 (IN)</strong>, <strong class="text-white">Sil 3 (EX)</strong>.
+        </p>
+      </div>
+
+      <!-- Tachometer RPM -->
+      <div class="bg-slate-900/80 rounded-xl p-2.5 border border-slate-800">
+        <div class="flex items-baseline justify-between mb-1">
+          <span class="text-[11px] text-slate-400">Putaran Mesin (5K)</span>
+          <div class="font-mono">
+            <span id="tel-rpm" class="text-xl font-extrabold text-cyan-300">800</span>
+            <span class="text-[10px] text-slate-400">RPM</span>
+          </div>
+        </div>
+        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden relative">
+          <!-- Garis Redline 5.500 RPM -->
+          <div class="absolute top-0 bottom-0 left-[91.6%] w-0.5 bg-rose-500/90 z-10"></div>
+          <div id="tel-rpm-bar" class="h-full bg-gradient-to-r from-cyan-500 via-amber-400 to-rose-500 transition-all duration-75" style="width: 13%"></div>
+        </div>
+      </div>
+
+      <!-- Grid Telemetri Real-Time -->
+      <div class="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+        <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800/90">
+          <span class="text-[10px] text-slate-400 font-sans block">Sudut Engkol</span>
+          <span id="tel-deg" class="font-bold text-cyan-300">000°</span>
+        </div>
+        <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800/90">
+          <span class="text-[10px] text-slate-400 font-sans block">Vakum Intake</span>
+          <span id="tel-vac" class="font-bold text-sky-300">480 mmHg</span>
+        </div>
+        <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800/90">
+          <span class="text-[10px] text-slate-400 font-sans block">Timing Delco</span>
+          <span id="tel-ign" class="font-bold text-amber-300">8° BTDC</span>
+        </div>
+        <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800/90">
+          <span class="text-[10px] text-slate-400 font-sans block">Tekanan Oli</span>
+          <span id="tel-oilp" class="font-bold text-emerald-300">1.8 bar</span>
+        </div>
+        <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800/90">
+          <span class="text-[10px] text-slate-400 font-sans block">Suhu Coolant</span>
+          <span id="tel-coolant" class="font-bold text-teal-300">84.0 °C</span>
+        </div>
+        <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800/90">
+          <span class="text-[10px] text-slate-400 font-sans block">AFR Karburator</span>
+          <span id="tel-afr" class="font-bold text-indigo-300">14.2 : 1</span>
+        </div>
+        <div class="col-span-2 bg-slate-900/70 p-2 rounded-lg border border-slate-800/90 flex items-center justify-between">
+          <span class="text-[10px] text-slate-400 font-sans">Pengisian Alternator</span>
+          <span id="tel-volt" class="font-bold text-emerald-400">13.9 V (Mengisi)</span>
+        </div>
+      </div>
+
+      <!-- Grafik Kurva Dyno Mini Toyota Kijang 5K -->
+      <div class="bg-slate-900/85 rounded-xl p-2.5 border border-slate-800 space-y-1.5">
+        <div class="flex items-center justify-between text-[10px]">
+          <span class="font-bold text-slate-200">Kurva Dyno Toyota 5K 1.5L</span>
+          <div class="flex items-center gap-2 font-mono">
+            <span class="text-cyan-400 font-bold">● <span id="dyno-hp">8.5</span> HP</span>
+            <span class="text-amber-400 font-bold">● <span id="dyno-nm">72</span> Nm</span>
+          </div>
+        </div>
+        <canvas id="dyno-canvas" class="w-full h-32 rounded-lg bg-slate-950/95 border border-slate-800/80 block"></canvas>
+        <div class="flex justify-between text-[9px] font-mono text-slate-400">
+          <span class="text-cyan-400/90">Peak: 70 HP @ 5.2K RPM</span>
+          <span class="text-amber-400/90">118 Nm @ 3.2K RPM</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- KARTU PENJELASAN TEKNIS HOTSPOT 3D -->
+  <div id="hotspot-card" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-30 w-[calc(100vw-1.5rem)] max-w-md glass-panel rounded-2xl p-4 border border-amber-400/45 shadow-2xl hidden">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <span id="hs-category" class="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35">KOMPONEN 5K</span>
+        <h3 id="hs-title" class="text-sm font-bold text-white mt-1.5">Judul Komponen</h3>
+      </div>
+      <button id="hs-close" class="p-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 6L6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <p id="hs-desc" class="text-xs text-slate-300 leading-relaxed mt-2"></p>
+    <div id="hs-spec" class="mt-2.5 pt-2 border-t border-slate-700/60 font-mono text-[11px] text-cyan-300"></div>
+  </div>
+
+  <!-- BAR BAWAH: TOMBOL LOMPAT FASE & PENYETELAN KLEP TOP 1 / TOP 4 -->
+  <footer class="fixed bottom-3 left-3 right-3 z-20 flex justify-center pointer-events-none">
+    <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1 sm:gap-1.5 overflow-x-auto max-w-full pointer-events-auto">
+      <button data-jump="top1" class="phase-btn px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/50 whitespace-nowrap transition">
+        TOP 1 (Kompresi)
+      </button>
+      <button data-jump="usaha1" class="phase-btn px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-semibold bg-slate-800/85 text-slate-300 border border-slate-700/80 hover:border-orange-400/50 whitespace-nowrap transition">
+        Usaha Sil 1
+      </button>
+      <button data-jump="buang1" class="phase-btn px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-semibold bg-slate-800/85 text-slate-300 border border-slate-700/80 hover:border-slate-400/60 whitespace-nowrap transition">
+        Buang Sil 1
+      </button>
+      <button data-jump="top4" class="phase-btn px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 whitespace-nowrap transition">
+        TOP 4 (Kompresi)
+      </button>
+      <button data-jump="hisap1" class="phase-btn px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-semibold bg-slate-800/85 text-slate-300 border border-slate-700/80 hover:border-sky-400/50 whitespace-nowrap transition">
+        Hisap Sil 1
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * ============================================================================
+     * SIMULASI 3D INTERAKTIF MESIN TOYOTA KIJANG 5K (1.5L 1486cc INLINE-4 OHV)
+     * ============================================================================
+     * Arsitektur & Konvensi Geometri:
+     * - Sumbu Z: Depan (+Z = Kipas/Timing/Sil 1) ke Belakang (-Z = Flywheel/Sil 4)
+     * - Sumbu X: +X = Sisi Camshaft, Pushrod, Busi, Delco, Koil
+     *            -X = Sisi Non-Crossflow (Intake & Exhaust Manifold 4-1, Karburator Aisin)
+     * - Sumbu Y: Vertikal (Karter Oli -> Kruk As -> Blok Silinder -> Head -> Rocker Arm)
+     * - Urutan Pengapian (Firing Order): 1 (0°) - 3 (180°) - 4 (360°) - 2 (540°)
+     * - Susunan 8 Katup Counterflow khas Seri K (Depan -> Belakang):
+     *     Sil 1: EX - IN | Sil 2: IN - EX | Sil 3: EX - IN | Sil 4: IN - EX
+     */
+
+    // ----------------------------------------------------------------------------
+    // 1. KONSTANTA MESIN TOYOTA 5K
+    // ----------------------------------------------------------------------------
+    const ENGINE_5K = {
+      CYL_Z: [3.15, 1.05, -1.05, -3.15], // Posisi Z Silinder 1, 2, 3, 4
+      FIRING_OFFSETS: [0, 540, 180, 360], // FO 1-3-4-2 -> Sil 1:0°, Sil 2:540°, Sil 3:180°, Sil 4:360°
+      CRANK_PHASES: [0, 180, 180, 0],     // Flat-plane 180°: Sil 1&4 sefase, Sil 2&3 sefase (+180°)
+      BORE_R: 0.85,
+      CRANK_R: 0.72,
+      ROD_L: 2.45,
+      PISTON_CROWN_H: 0.48,
+      HEAD_DECK_Y: 3.88,
+      CAM_X: 1.56,
+      CAM_Y: 1.25,
+      ROCKER_SHAFT_X: 0.56,
+      ROCKER_SHAFT_Y: 5.56,
+      VALVE_MAX_LIFT: 0.28,
+      IDLE_RPM: 800,
+      MAX_RPM: 5500,
+      REDLINE_RPM: 6000
+    };
+
+    // Susunan 8 katup (setiap silinder punya 1 IN & 1 EX sesuai kepala silinder counterflow seri K)
+    // cylIdx: 0..3 (Sil 1..4), type: 'EX' | 'IN', z: koordinat sumbu Z katup
+    const VALVES_LAYOUT = [
+      { cylIdx: 0, type: 'EX', z:  3.52 }, // Sil 1 Exhaust
+      { cylIdx: 0, type: 'IN', z:  2.78 }, // Sil 1 Intake
+      { cylIdx: 1, type: 'IN', z:  1.42 }, // Sil 2 Intake
+      { cylIdx: 1, type: 'EX', z:  0.68 }, // Sil 2 Exhaust
+      { cylIdx: 2, type: 'EX', z: -0.68 }, // Sil 3 Exhaust
+      { cylIdx: 2, type: 'IN', z: -1.42 }, // Sil 3 Intake
+      { cylIdx: 3, type: 'IN', z: -2.78 }, // Sil 4 Intake
+      { cylIdx: 3, type: 'EX', z: -3.52 }  // Sil 4 Exhaust
+    ];
+
+    // State Global Simulasi
+    const simState = {
+      ignitionOn: true,
+      isCranking: false,
+      crankTimer: 0,
+      throttlePct: 0,           // 0 - 100%
+      rpm: 800,
+      targetRpm: 800,
+      crankDeg: 0,              // 0° - 720° (0° = TOP 1 Kompresi)
+      timeScale: 1.0,
+      isPaused: false,
+      cutaway: true,
+      exploded: false,
+      explodeFactor: 0,
+      targetExplodeFactor: 0,
+      showHotspots: true,
+      soundEnabled: false,
+      volume: 0.65,
+      // Telemetri dinamis
+      coolantTemp: 84.0,
+      oilPressureBar: 1.8,
+      intakeVacMmHg: 480,
+      ignAdvanceDeg: 8,
+      afr: 14.2,
+      altVolt: 13.9,
+      lastFiringCyl: 1,
+      activeSparkCyl: -1,       // 0..3 jika sedang memercik
+      // Animasi Preset Kamera
+      camAnimActive: false,
+      camTargetPos: new THREE.Vector3(10.8, 7.2, 10.6),
+      camTargetLook: new THREE.Vector3(0.0, 2.7, 0.2)
+    };
+
+    // ----------------------------------------------------------------------------
+    // 2. DATA 10 HOTSPOT LABEL 3D KOMPONEN UTAMA TOYOTA KIJANG 5K
+    // ----------------------------------------------------------------------------
+    const HOTSPOTS_DATA = [
+      {
+        id: 'carb',
+        label: 'Karburator Aisin 2-Bbl',
+        category: 'SISTEM BAHAN BAKAR',
+        title: 'Karburator Aisin 2-Barrel & Filter Udara "Panci"',
+        desc: 'Karburator downdraft dua ruang (Primary untuk putaran rendah-menengah dan Secondary terbuka saat gas besar) terpasang di atas intake manifold non-crossflow, ditutup rumah filter udara bulat khas Kijang.',
+        spec: 'Tipe: Aisin 2-Barrel Downdraft • AFR Ideal: 13.5 – 14.7 : 1',
+        anchorKey: 'carb'
+      },
+      {
+        id: 'rocker',
+        label: 'Rocker Arm OHV',
+        category: 'VALVETRAIN OHV 8V',
+        title: 'Poros Pelatuk (Rocker Shaft) & 8 Rocker Arm',
+        desc: 'Delapan buah pelatuk katup bertumpu pada satu poros pelatuk di atas kepala silinder. Berfungsi mengubah gerakan dorong ke atas dari pushrod menjadi tekanan ke bawah untuk membuka 8 katup (4 Hisap, 4 Buang).',
+        spec: 'Celah Katup Panas: IN 0.20 mm • EX 0.30 mm (Setel TOP 1 & TOP 4)',
+        anchorKey: 'rocker'
+      },
+      {
+        id: 'pushrod',
+        label: 'Pushrod (8 Batang)',
+        category: 'MEKANISME PUSHROD',
+        title: '8 Batang Penekan (Pushrod) & Lifter/Tappet',
+        desc: 'Ciri ikonik mesin seri K Toyota (OHV). Batang baja panjang ini meneruskan dorongan dari lifter/tappet pada poros nok di dalam blok menuju rocker arm di kepala silinder secara sinkron.',
+        spec: 'Konfigurasi: Overhead Valve (OHV) • 8 Solid/Hydraulic Lifter',
+        anchorKey: 'pushrod'
+      },
+      {
+        id: 'camshaft',
+        label: 'Poros Nok (Camshaft)',
+        category: 'BLOK SILINDER',
+        title: 'Poros Nok Samping (Block-Mounted Camshaft)',
+        desc: 'Terletak di sisi kanan blok silinder dan berputar setengah kecepatan poros engkol (rasio 1:2) via rantai timing. Memiliki 8 tonjolan nok untuk 8 katup serta gigi heliks penggerak poros Delco.',
+        spec: 'Rasio Putaran: 1 : 2 terhadap Crankshaft • 8 Cam Lobes',
+        anchorKey: 'camshaft'
+      },
+      {
+        id: 'delco',
+        label: 'Distributor (Delco)',
+        category: 'SISTEM PENGAPIAN',
+        title: 'Distributor (Delco), Rotor & Vacuum Advancer',
+        desc: 'Membagikan arus listrik tegangan tinggi dari koil ke 4 busi sesuai Urutan Pengapian 1-3-4-2 melalui rotor yang berputar 1/2 RPM engkol. Dilengkapi Vacuum & Centrifugal Advancer untuk memajukan timing pengapian.',
+        spec: 'Firing Order: 1 – 3 – 4 – 2 • Timing Dasar: 8° BTDC @ 800 RPM',
+        anchorKey: 'delco'
+      },
+      {
+        id: 'coil',
+        label: 'Koil Pengapian',
+        category: 'TEGANGAN TINGGI',
+        title: 'Tabung Koil Pengapian (Ignition Coil 12V)',
+        desc: 'Transformator step-up berbentuk tabung silinder yang menaikkan tegangan baterai 12V menjadi 18.000 – 25.000 Volt lalu mengirimkannya melalui kabel utama ke pusat tutup distributor (Delco).',
+        spec: 'Input: 12V DC • Output Sekunder: ~22 kV Pulse',
+        anchorKey: 'coil'
+      },
+      {
+        id: 'piston',
+        label: 'Piston & Stang Seher',
+        category: '4-SILINDER SEGARIS',
+        title: '4 Piston Aluminium (3 Ring) & Stang Seher I-Beam',
+        desc: 'Empat piston berdiameter 80.5 mm dengan 2 ring kompresi dan 1 ring oli. Silinder 1 & 4 naik-turun bersamaan, sedangkan Silinder 2 & 3 bergerak berlawanan 180° untuk keseimbangan primer.',
+        spec: 'Kapasitas: 1.486 cc (80.5 × 73.0 mm) • Rasio Kompresi: 9.3 : 1',
+        anchorKey: 'piston'
+      },
+      {
+        id: 'crank',
+        label: 'Kruk As & Flywheel',
+        category: 'POROS ENGKOL',
+        title: 'Poros Engkol Flat-Plane 180° & Roda Gila (Flywheel)',
+        desc: 'Poros engkol baja tempa 5-journal dengan counterweight dan Roda Gila bergerigi di bagian belakang untuk menyimpan energi inersia putaran mesin serta dudukan gigi dinamo starter dan kopling.',
+        spec: 'Susunan Crankpin: 180° (1&4 — 2&3) • 5 Main Bearings',
+        anchorKey: 'crank'
+      },
+      {
+        id: 'timing',
+        label: 'Rantai Timing 1:2',
+        category: 'SINKRONISASI DEPAN',
+        title: 'Rantai Timing (Timing Chain) & Sprocket Rasio 1:2',
+        desc: 'Menghubungkan gigi sproket poros engkol dengan sproket poros nok (berukuran 2× lebih besar) di bagian depan mesin. Bebas perawatan penggantian berkala dibanding timing belt karet.',
+        spec: 'Rasio Sproket: 1 : 2 • Dilumasi semprotan oli mesin langsung',
+        anchorKey: 'timing'
+      },
+      {
+        id: 'fan',
+        label: 'Kipas Radiator & V-Belt',
+        category: 'PENDINGIN & PENGISIAN',
+        title: 'Kipas Radiator 4-Bilah, Water Pump & Alternator',
+        desc: 'Sabuk V-Belt tunggal di depan mesin menyalurkan tenaga dari pulley kruk as ke pompa air (water pump) beserta kipas pendingin 4-bilah khas Kijang serta alternator pengisi aki 12V.',
+        spec: 'Sirkulasi Air: Water Jacket Blok & Head • Alternator 13.8–14.3V',
+        anchorKey: 'fan'
+      }
+    ];
+
+    // ----------------------------------------------------------------------------
+    // 3. SYNTHESIZER SUARA MESIN 4-SILINDER OHV KLASIK + DINAMO STARTER (WEB AUDIO)
+    // ----------------------------------------------------------------------------
+    class Kijang5KAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.isRunning = false;
+        this.volume = 0.65;
+        this.masterGain = null;
+        this.exhaustFilter = null;
+        this.baseOsc1 = null;
+        this.baseOsc2 = null;
+        this.baseGain = null;
+        this.fanGain = null;
+        this.fanFilter = null;
+        this.tappetOsc = null;
+        this.tappetGain = null;
+      }
+
+      init() {
+        if (this.ctx) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = 0.0;
+        this.masterGain.connect(this.ctx.destination);
+
+        // Filter Knalpot Hangat Khas 4-Silinder 1.5L Kijang
+        this.exhaustFilter = this.ctx.createBiquadFilter();
+        this.exhaustFilter.type = 'lowpass';
+        this.exhaustFilter.frequency.value = 340;
+        this.exhaustFilter.Q.value = 2.6;
+        this.exhaustFilter.connect(this.masterGain);
+
+        // Osilator Deru Kontinu 4-Silinder (Firing freq = RPM / 30 Hz)
+        this.baseOsc1 = this.ctx.createOscillator();
+        this.baseOsc1.type = 'sawtooth';
+        this.baseOsc1.frequency.value = 26.6;
+
+        this.baseOsc2 = this.ctx.createOscillator();
+        this.baseOsc2.type = 'triangle';
+        this.baseOsc2.frequency.value = 53.3;
+
+        this.baseGain = this.ctx.createGain();
+        this.baseGain.gain.value = 0.0;
+
+        const harmMix = this.ctx.createGain();
+        harmMix.gain.value = 0.45;
+
+        this.baseOsc1.connect(this.baseGain);
+        this.baseOsc2.connect(harmMix);
+        harmMix.connect(this.baseGain);
+        this.baseGain.connect(this.exhaustFilter);
+
+        this.baseOsc1.start();
+        this.baseOsc2.start();
+
+        // Noise Generator untuk Desingan Kipas 4-Bilah & Hisapan Karburator Aisin
+        const bufSize = this.ctx.sampleRate * 2;
+        const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        let lastOut = 0;
+        for (let i = 0; i < bufSize; i++) {
+          const white = Math.random() * 2 - 1;
+          lastOut = (lastOut + 0.04 * white) / 1.04;
+          data[i] = lastOut * 3.5 + white * 0.28;
+        }
+        const noiseSrc = this.ctx.createBufferSource();
+        noiseSrc.buffer = noiseBuf;
+        noiseSrc.loop = true;
+
+        this.fanFilter = this.ctx.createBiquadFilter();
+        this.fanFilter.type = 'bandpass';
+        this.fanFilter.frequency.value = 520;
+        this.fanFilter.Q.value = 1.4;
+
+        this.fanGain = this.ctx.createGain();
+        this.fanGain.gain.value = 0.015;
+
+        noiseSrc.connect(this.fanFilter);
+        this.fanFilter.connect(this.fanGain);
+        this.fanGain.connect(this.masterGain);
+        noiseSrc.start();
+
+        // Nuansa Mekanis Pushrod / Tappet OHV Lembut ("tik-tik-tik" halus)
+        this.tappetOsc = this.ctx.createOscillator();
+        this.tappetOsc.type = 'square';
+        this.tappetOsc.frequency.value = 55;
+
+        const tapFilter = this.ctx.createBiquadFilter();
+        tapFilter.type = 'bandpass';
+        tapFilter.frequency.value = 1650;
+        tapFilter.Q.value = 3.8;
+
+        this.tappetGain = this.ctx.createGain();
+        this.tappetGain.gain.value = 0.01;
+
+        this.tappetOsc.connect(tapFilter);
+        tapFilter.connect(this.tappetGain);
+        this.tappetGain.connect(this.masterGain);
+        this.tappetOsc.start();
+      }
+
+      setEnabled(enabled) {
+        if (enabled) {
+          this.init();
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+          this.isRunning = true;
+        } else {
+          this.isRunning = false;
+          if (this.masterGain && this.ctx) {
+            this.masterGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.05);
+          }
+        }
+      }
+
+      setVolume(vol01) {
+        this.volume = vol01;
+      }
+
+      // Efek Suara Dinamo Starter Klasik Kijang saat Kontak ON!
+      playStarterSound() {
+        if (!this.isRunning || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const duration = 0.68;
+
+        // Motor starter + kompresi berdenyut 3-4 kali ("ngik-ngik-ngik")
+        const osc = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        const gain = this.ctx.createGain();
+        const filter = this.ctx.createBiquadFilter();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(145, now);
+        osc.frequency.linearRampToValueAtTime(215, now + duration);
+
+        // Modulasi ayunan kompresi 4 silinder saat cranking
+        lfo.type = 'sine';
+        lfo.frequency.value = 7.5;
+        lfoGain.gain.value = 32;
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        filter.type = 'bandpass';
+        filter.frequency.value = 540;
+        filter.Q.value = 2.0;
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.28 * this.volume, now + 0.05);
+        gain.gain.setValueAtTime(0.26 * this.volume, now + duration - 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(now);
+        lfo.start(now);
+        osc.stop(now + duration + 0.02);
+        lfo.stop(now + duration + 0.02);
+      }
+
+      // Denyut Pembakaran Tiap 180° (FO 1-3-4-2)
+      triggerCylinderPulse(rpm, throttlePct) {
+        if (!this.isRunning || !this.ctx || rpm < 250 || rpm > 3600) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+
+        osc.type = 'triangle';
+        const baseF = 55 + (rpm / 6000) * 115;
+        osc.frequency.setValueAtTime(baseF * 1.4, now);
+        osc.frequency.exponentialRampToValueAtTime(baseF * 0.7, now + 0.045);
+
+        const amp = (0.14 + (throttlePct / 100) * 0.16) * Math.max(0.2, 1 - (rpm - 1400) / 2600);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(amp, now + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+
+        osc.connect(g);
+        g.connect(this.exhaustFilter);
+        osc.start(now);
+        osc.stop(now + 0.055);
+      }
+
+      updateContinuous(rpm, throttlePct, isPaused, isCranking) {
+        if (!this.isRunning || !this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        if (rpm < 200 || isPaused || isCranking) {
+          this.masterGain.gain.setTargetAtTime(0.0, now, 0.05);
+          return;
+        }
+
+        this.masterGain.gain.setTargetAtTime(0.46 * this.volume, now, 0.05);
+
+        // Frekuensi firing 4-silinder 4-tak = RPM / 30 Hz (2x per putaran)
+        const firingHz = Math.max(22, rpm / 30);
+        this.baseOsc1.frequency.setTargetAtTime(firingHz, now, 0.03);
+        this.baseOsc2.frequency.setTargetAtTime(firingHz * 2.0, now, 0.03);
+
+        const load = throttlePct / 100;
+        const rpmNorm = Math.min(1, rpm / 6000);
+        this.baseGain.gain.setTargetAtTime(0.16 + load * 0.22 + rpmNorm * 0.14, now, 0.04);
+
+        // Filter terbuka hangat saat akselerasi
+        this.exhaustFilter.frequency.setTargetAtTime(240 + rpmNorm * 850 + load * 620, now, 0.04);
+
+        // Suara kipas radiator 4-bilah & desis hisapan karburator 2-barrel
+        this.fanFilter.frequency.setTargetAtTime(380 + rpmNorm * 950 + load * 750, now, 0.04);
+        this.fanGain.gain.setTargetAtTime(0.025 + rpmNorm * 0.08 + load * 0.11, now, 0.04);
+
+        // Suara mekanis pushrod OHV halus
+        this.tappetOsc.frequency.setTargetAtTime(firingHz * 2.0, now, 0.04);
+        this.tappetGain.gain.setTargetAtTime(0.008 + rpmNorm * 0.022, now, 0.04);
+      }
+    }
+
+    const engineAudio = new Kijang5KAudioEngine();
+
+    // ----------------------------------------------------------------------------
+    // 4. VARIABEL GLOBAL THREE.JS & REFERENSI KOMPONEN 5K
+    // ----------------------------------------------------------------------------
+    let scene, camera, renderer, controls;
+    let engineRoot;
+    let crankshaftGroup, camshaftGroup;
+    let pistonGroups = [], conRodGroups = [];
+    let chamberGasMeshes = [], sparkArcMeshes = [], sparkLights = [];
+    let valveAssemblies = []; // 8 katup: { cylIdx, type, lifter, pushrod, rocker, valve, spring }
+    let timingChainLinks = [], timingChainCurve = null, timingChainLen = 0;
+    let fanGroup, waterPumpPulley, altPulley, vBeltBeads = [], vBeltCurve = null;
+    let delcoRotorGroup, delcoCoilGlow, sparkWireMeshes = [];
+    let carbButterflyPrimary, carbButterflySecondary;
+
+    // Mode Cutaway & Exploded View
+    let cutawayMaterials = [];
+    let explodeParts = [];
+
+    // Partikel Kabut Karburator (Biru/Cyan) & Gas Buang (Abu/Oranye)
+    let intakeParticles, intakePos, intakeVel, intakeAges;
+    const INTAKE_P_COUNT = 200;
+
+    let exhaustParticles, exPos, exVel, exAges;
+    const EXHAUST_P_COUNT = 160;
+
+    // Hotspot Anchors & DOM Elements
+    const hotspotAnchors = {};
+    const hotspotElements = {};
+
+    // ----------------------------------------------------------------------------
+    // 5. INISIALISASI SCENE THREE.JS, STUDIO LIGHTING & LANTAI
+    // ----------------------------------------------------------------------------
+    function initThreeScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x070a10, 0.017);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 180);
+      camera.position.set(10.8, 7.2, 10.6);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.18;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.065;
+      controls.target.set(0.0, 2.7, 0.2);
+      controls.minDistance = 4.5;
+      controls.maxDistance = 32;
+      controls.maxPolarAngle = Math.PI * 0.88;
+
+      controls.addEventListener('start', () => {
+        simState.camAnimActive = false;
+      });
+
+      setupStudioLighting();
+      buildStudioFloor();
+      buildToyota5KEngine();
+      buildParticleSystems();
+      initHotspotUI();
+    }
+
+    function setupStudioLighting() {
+      const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.78);
+      scene.add(hemi);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.38);
+      keyLight.position.set(12, 18, 14);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 2;
+      keyLight.shadow.camera.far = 48;
+      const d = 12;
+      keyLight.shadow.camera.left = -d;
+      keyLight.shadow.camera.right = d;
+      keyLight.shadow.camera.top = d;
+      keyLight.shadow.camera.bottom = -d;
+      keyLight.shadow.bias = -0.0005;
+      scene.add(keyLight);
+
+      // Rim light cyan (sisi manifold)
+      const cyanRim = new THREE.DirectionalLight(0x38bdf8, 0.82);
+      cyanRim.position.set(-14, 9, -8);
+      scene.add(cyanRim);
+
+      // Fill light hangat (sisi OHV / Delco)
+      const warmFill = new THREE.DirectionalLight(0xfbbf24, 0.45);
+      warmFill.position.set(10, 4, -12);
+      scene.add(warmFill);
+    }
+
+    function buildStudioFloor() {
+      const grid = new THREE.GridHelper(38, 38, 0x1e3a5f, 0x0d1526);
+      grid.position.y = -2.45;
+      scene.add(grid);
+
+      const pedGeo = new THREE.CylinderGeometry(6.2, 6.6, 0.24, 56);
+      const pedMat = new THREE.MeshStandardMaterial({ color: 0x0d1424, metalness: 0.72, roughness: 0.36 });
+      const ped = new THREE.Mesh(pedGeo, pedMat);
+      ped.position.y = -2.33;
+      ped.receiveShadow = true;
+      scene.add(ped);
+
+      const accentRing = new THREE.Mesh(
+        new THREE.TorusGeometry(6.32, 0.032, 12, 84).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0x06b6d4 })
+      );
+      accentRing.position.y = -2.20;
+      scene.add(accentRing);
+    }
+
+    // Helper Material Cutaway
+    function createCutawayMat(colorHex, metalness = 0.72, roughness = 0.36, opacity = 0.20) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        metalness,
+        roughness,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      cutawayMaterials.push({ mat, cutawayOpacity: opacity });
+      return mat;
+    }
+
+    // Helper Exploded View
+    function registerExplode(obj, offsetVec) {
+      explodeParts.push({
+        obj,
+        basePos: obj.position.clone(),
+        offset: offsetVec
+      });
+    }
+
+    // Tekstur Prosedural Embos "TOYOTA 5K • OHV" untuk Tutup Klep (Tanpa URL Eksternal!)
+    function createValveCoverTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 192;
+      const ctx = c.getContext('2d');
+
+      // Warna dasar tutup klep abu metalik kebiruan klasik Toyota seri K
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      // Garis ribs halus
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
+
+      // Embos teks "TOYOTA 5K" & "OHV 1500"
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 58px Inter, Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('TOYOTA  5K', c.width * 0.5, c.height * 0.44);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 28px JetBrains Mono, monospace';
+      ctx.fillText('OHV  1.5L  •  8-VALVE', c.width * 0.5, c.height * 0.74);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    // Helper Pegas Heliks Katup
+    function createHelicalSpring(radius, height, turns, mat) {
+      const pts = [];
+      const samples = 42;
+      for (let i = 0; i <= samples; i++) {
+        const t = i / samples;
+        const a = t * turns * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * radius, t * height, Math.sin(a) * radius));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      return new THREE.Mesh(new THREE.TubeGeometry(curve, 38, 0.026, 7, false), mat);
+    }
+
+    // ----------------------------------------------------------------------------
+    // 6. PEMBANGUNAN MODEL 3D PROSEDURAL MESIN TOYOTA KIJANG 5K
+    // ----------------------------------------------------------------------------
+    function buildToyota5KEngine() {
+      engineRoot = new THREE.Group();
+      scene.add(engineRoot);
+
+      // Material PBR Utama
+      const matCastIronCut = createCutawayMat(0x525e70, 0.72, 0.44, 0.20);
+      const matAluHeadCut = createCutawayMat(0x94a3b8, 0.76, 0.30, 0.22);
+      const matOilPanCut = createCutawayMat(0x1e293b, 0.65, 0.40, 0.22);
+      const matFilterCut = createCutawayMat(0x1d4ed8, 0.58, 0.34, 0.24);
+      const matDelcoCapCut = createCutawayMat(0x991b1b, 0.35, 0.25, 0.28);
+      const matTimingCoverCut = createCutawayMat(0x64748b, 0.75, 0.35, 0.18);
+
+      const matForgedSteel = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.90, roughness: 0.20 });
+      const matDarkSteel = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.84, roughness: 0.32 });
+      const matCastAlu = new THREE.MeshStandardMaterial({ color: 0x9aa5b5, metalness: 0.78, roughness: 0.32 });
+      const matCastExhaust = new THREE.MeshStandardMaterial({ color: 0x6b5344, metalness: 0.68, roughness: 0.52 });
+      const matPistonAlu = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.16 });
+      const matBrass = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.88, roughness: 0.24 });
+      const matCopper = new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.85, roughness: 0.28 });
+      const matWaterJacket = new THREE.MeshStandardMaterial({
+        color: 0x06b6d4,
+        emissive: 0x0891b2,
+        emissiveIntensity: 0.35,
+        transparent: true,
+        opacity: 0.30,
+        depthWrite: false
+      });
+
+      // ==========================================================================
+      // A. KARTER OLI (OIL PAN) & BLOK SILINDER BESI TUANG (4-SIL SEGARIS)
+      // ==========================================================================
+      const oilPanGroup = new THREE.Group();
+      engineRoot.add(oilPanGroup);
+      registerExplode(oilPanGroup, new THREE.Vector3(0, -2.0, 0));
+
+      const panUpper = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.95, 8.4), matOilPanCut);
+      panUpper.position.set(0.15, -1.15, 0);
+      const panSump = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.65, 4.1), matOilPanCut);
+      panSump.position.set(0.15, -1.85, -1.4);
+      const drainBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.16, 6), matBrass);
+      drainBolt.position.set(0.15, -2.20, -2.6);
+      oilPanGroup.add(panUpper, panSump, drainBolt);
+
+      // Blok Silinder Besi Tuang
+      const blockGroup = new THREE.Group();
+      engineRoot.add(blockGroup);
+      registerExplode(blockGroup, new THREE.Vector3(0, 0.35, 0));
+
+      // Badan luar blok silinder (Cutaway)
+      const blockOuter = new THREE.Mesh(new THREE.BoxGeometry(3.25, 3.65, 8.55), matCastIronCut);
+      blockOuter.position.set(0.28, 2.02, 0);
+      blockGroup.add(blockOuter);
+
+      // Mantel air pendingin (Water Jacket cyan mengelilingi 4 silinder)
+      const jacketBox = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.45, 8.20), matWaterJacket);
+      jacketBox.position.set(0, 2.55, 0);
+      blockGroup.add(jacketBox);
+
+      // 4 Liner Silinder & 4 Volume Gas Ruang Bakar
+      ENGINE_5K.CYL_Z.forEach((cz, idx) => {
+        const liner = new THREE.Mesh(
+          new THREE.CylinderGeometry(ENGINE_5K.BORE_R + 0.05, ENGINE_5K.BORE_R + 0.05, 2.85, 30, 1, true),
+          matCastIronCut
+        );
+        liner.position.set(0, 2.42, cz);
+        blockGroup.add(liner);
+
+        // Volume gas dinamis ruang bakar
+        const gasMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(ENGINE_5K.BORE_R - 0.04, ENGINE_5K.BORE_R - 0.04, 1.0, 26),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, depthWrite: false })
+        );
+        gasMesh.position.set(0, 3.2, cz);
+        engineRoot.add(gasMesh);
+        chamberGasMeshes.push(gasMesh);
+
+        // Kilatan busi + lampu ledakan per silinder
+        const arcMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.20, 10, 10),
+          new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0 })
+        );
+        arcMesh.position.set(0.55, 3.82, cz);
+        engineRoot.add(arcMesh);
+        sparkArcMeshes.push(arcMesh);
+
+        const sLight = new THREE.PointLight(0xff8c1a, 0, 4.2);
+        sLight.position.set(0, 3.65, cz);
+        engineRoot.add(sLight);
+        sparkLights.push(sLight);
+      });
+
+      // ==========================================================================
+      // B. POROS ENGKOL (FLAT-PLANE 180°), COUNTERWEIGHT, FLYWHEEL & PULLEY DEPAN
+      // ==========================================================================
+      crankshaftGroup = new THREE.Group();
+      engineRoot.add(crankshaftGroup);
+
+      // 5 Main Journals (bantalan utama sepanjang poros Z)
+      const journalZ = [4.15, 2.10, 0.0, -2.10, -4.15];
+      journalZ.forEach((jz) => {
+        const jMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.28, 0.55, 20).rotateX(Math.PI / 2),
+          matForgedSteel
+        );
+        jMesh.position.z = jz;
+        crankshaftGroup.add(jMesh);
+      });
+
+      // 4 Crankpins (Sil 1 & 4 di +Y; Sil 2 & 3 di -Y -> flat-plane 180°) + 8 Crank Webs
+      ENGINE_5K.CYL_Z.forEach((cz, idx) => {
+        const dirY = ENGINE_5K.CRANK_PHASES[idx] === 0 ? 1 : -1;
+
+        const pin = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.22, 0.72, 18).rotateX(Math.PI / 2),
+          matBrass
+        );
+        pin.position.set(0, dirY * ENGINE_5K.CRANK_R, cz);
+        crankshaftGroup.add(pin);
+
+        // 2 Crank Web / Counterweight tiap crankpin
+        [-0.44, 0.44].forEach((dz) => {
+          const web = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.48, 0.18), matForgedSteel);
+          web.position.set(0, dirY * 0.16, cz + dz);
+          crankshaftGroup.add(web);
+
+          const cw = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.66, 0.66, 0.18, 16, 1, false, 0, Math.PI).rotateX(Math.PI / 2),
+            matDarkSteel
+          );
+          cw.rotation.z = dirY > 0 ? Math.PI : 0;
+          cw.position.set(0, -dirY * 0.35, cz + dz);
+          crankshaftGroup.add(cw);
+        });
+      });
+
+      // Roda Gila (Flywheel) bergerigi di belakang (-Z)
+      const flywheelGroup = new THREE.Group();
+      flywheelGroup.position.z = -4.65;
+      crankshaftGroup.add(flywheelGroup);
+
+      const fwDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.78, 1.78, 0.34, 44).rotateX(Math.PI / 2),
+        matDarkSteel
+      );
+      const fwRingGear = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.86, 1.86, 0.16, 54).rotateX(Math.PI / 2),
+        matBrass
+      );
+      fwRingGear.position.z = 0.05;
+      // Lubang baut kopling agar rotasi flywheel terlihat tegas
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.38, 10).rotateX(Math.PI / 2), matForgedSteel);
+        bolt.position.set(Math.cos(a) * 1.18, Math.sin(a) * 1.18, 0);
+        flywheelGroup.add(bolt);
+      }
+      flywheelGroup.add(fwDisc, fwRingGear);
+      hotspotAnchors.crank = fwDisc;
+
+      // Poros depan ke Sprocket Timing & Pulley Kruk As
+      const crankNose = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.24, 1.25, 20).rotateX(Math.PI / 2),
+        matForgedSteel
+      );
+      crankNose.position.z = 4.65;
+      crankshaftGroup.add(crankNose);
+
+      // Sprocket Kruk As (Timing Chain bawah, r = 0.42)
+      const crankSprocket = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.42, 0.18, 18).rotateX(Math.PI / 2),
+        matForgedSteel
+      );
+      crankSprocket.position.z = 4.42;
+      crankshaftGroup.add(crankSprocket);
+
+      // Pulley Kruk As Depan (untuk V-Belt)
+      const crankPulley = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.66, 0.66, 0.28, 28).rotateX(Math.PI / 2),
+        matDarkSteel
+      );
+      crankPulley.position.z = 5.05;
+      const pulleyMark = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.30), matBrass);
+      pulleyMark.position.set(0, 0.25, 5.05);
+      crankshaftGroup.add(crankPulley, pulleyMark);
+
+      // ==========================================================================
+      // C. 4 PISTON ALUMINIUM (3 RING) & 4 STANG SEHER I-BEAM
+      // ==========================================================================
+      ENGINE_5K.CYL_Z.forEach((cz, idx) => {
+        // Stang Seher
+        const rodG = new THREE.Group();
+        rodG.position.z = cz;
+        engineRoot.add(rodG);
+
+        const bigEnd = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.32, 20).rotateX(Math.PI / 2), matForgedSteel);
+        const smallEnd = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.30, 16).rotateX(Math.PI / 2), matForgedSteel);
+        smallEnd.position.y = ENGINE_5K.ROD_L;
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.18, ENGINE_5K.ROD_L - 0.45, 0.18), matForgedSteel);
+        beam.position.y = ENGINE_5K.ROD_L * 0.5;
+        rodG.add(bigEnd, smallEnd, beam);
+        conRodGroups.push(rodG);
+
+        // Piston Aluminium + 3 Ring
+        const pG = new THREE.Group();
+        pG.position.z = cz;
+        engineRoot.add(pG);
+
+        const crown = new THREE.Mesh(
+          new THREE.CylinderGeometry(ENGINE_5K.BORE_R - 0.03, ENGINE_5K.BORE_R - 0.03, 0.92, 28),
+          matPistonAlu
+        );
+        crown.position.y = 0.04;
+        pG.add(crown);
+
+        // 3 Ring Piston (2 Kompresi + 1 Oli)
+        [0.40, 0.30, 0.20].forEach((ry, rIdx) => {
+          const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(ENGINE_5K.BORE_R - 0.02, 0.018, 8, 36).rotateX(Math.PI / 2),
+            new THREE.MeshStandardMaterial({ color: rIdx === 1 ? 0x334155 : 0xf8fafc, metalness: 0.92, roughness: 0.18 })
+          );
+          ring.position.y = ry;
+          pG.add(ring);
+        });
+
+        const wristPin = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.14, ENGINE_5K.BORE_R * 1.7, 16).rotateX(Math.PI / 2),
+          matForgedSteel
+        );
+        pG.add(wristPin);
+        pistonGroups.push(pG);
+
+        if (idx === 0) hotspotAnchors.piston = crown;
+      });
+
+      // ==========================================================================
+      // D. POROS NOK SAMPING (CAMSHAFT OHV) & RANTAI TIMING 1:2 DI DEPAN
+      // ==========================================================================
+      const camAssemblyGroup = new THREE.Group();
+      engineRoot.add(camAssemblyGroup);
+      registerExplode(camAssemblyGroup, new THREE.Vector3(1.65, 0, 0));
+
+      camshaftGroup = new THREE.Group();
+      camshaftGroup.position.set(ENGINE_5K.CAM_X, ENGINE_5K.CAM_Y, 0);
+      camAssemblyGroup.add(camshaftGroup);
+
+      const camBar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.19, 0.19, 8.95, 20).rotateX(Math.PI / 2),
+        matForgedSteel
+      );
+      camBar.position.z = 0.15;
+      camshaftGroup.add(camBar);
+      hotspotAnchors.camshaft = camBar;
+
+      // Gigi heliks penggerak Delco di tengah camshaft (z ≈ 0.25)
+      const delcoDriveGear = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.32, 0.38, 16).rotateX(Math.PI / 2),
+        matBrass
+      );
+      delcoDriveGear.position.z = 0.25;
+      camshaftGroup.add(delcoDriveGear);
+
+      // Sprocket Camshaft (2x ukuran sprocket crankshaft -> r = 0.84)
+      const camSprocket = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.84, 0.84, 0.18, 36).rotateX(Math.PI / 2),
+        matForgedSteel
+      );
+      camSprocket.position.z = 4.42;
+      camshaftGroup.add(camSprocket);
+
+      // 8 Tonjolan Nok (Cam Lobes) terorientasi tepat sesuai timing tiap katup!
+      const lobeShape = new THREE.Shape();
+      lobeShape.absarc(0, 0, 0.23, 0, Math.PI * 2, false);
+      const lobeGeo = new THREE.ExtrudeGeometry(lobeShape, { depth: 0.20, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02 });
+      lobeGeo.scale(1.0, 1.48, 1.0);
+      lobeGeo.translate(0, 0.08, -0.10);
+
+      VALVES_LAYOUT.forEach((v) => {
+        const peakLocal = v.type === 'EX' ? 255 : 465;
+        const peakCrankGlobal = (peakLocal + ENGINE_5K.FIRING_OFFSETS[v.cylIdx]) % 720;
+        const camAngleRad = (peakCrankGlobal * 0.5) * Math.PI / 180;
+        const lobe = new THREE.Mesh(lobeGeo, v.type === 'EX' ? matCopper : matBrass);
+        lobe.position.z = v.z;
+        lobe.rotation.z = camAngleRad;
+        camshaftGroup.add(lobe);
+      });
+
+      // Rantai Timing di bidang z = 4.42 (menghubungkan Crank 0,0 r=0.42 ke Cam 1.56,1.25 r=0.84)
+      buildTimingChain(engineRoot, matForgedSteel, matBrass, matTimingCoverCut);
+
+      // ==========================================================================
+      // E. KEPALA SILINDER NON-CROSSFLOW, 8 LIFTER, 8 PUSHROD, ROCKER SHAFT & 8 KATUP
+      // ==========================================================================
+      const headGroup = new THREE.Group();
+      engineRoot.add(headGroup);
+      registerExplode(headGroup, new THREE.Vector3(0, 1.9, 0));
+
+      const headBlock = new THREE.Mesh(new THREE.BoxGeometry(3.15, 1.25, 8.55), matAluHeadCut);
+      headBlock.position.set(0.15, 4.50, 0);
+      headGroup.add(headBlock);
+
+      // Grup Mekanisme Rocker Arm & Pushrod (bisa terurai halus di Exploded View)
+      const rockerGroup = new THREE.Group();
+      engineRoot.add(rockerGroup);
+      registerExplode(rockerGroup, new THREE.Vector3(0, 3.0, 0));
+
+      // Poros Pelatuk Tunggal (Rocker Shaft) & 5 Pedestal Penyangga
+      const rockerShaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.13, 0.13, 8.10, 18).rotateX(Math.PI / 2),
+        matForgedSteel
+      );
+      rockerShaft.position.set(ENGINE_5K.ROCKER_SHAFT_X, ENGINE_5K.ROCKER_SHAFT_Y, 0);
+      rockerGroup.add(rockerShaft);
+      hotspotAnchors.rocker = rockerShaft;
+
+      [4.0, 2.1, 0.0, -2.1, -4.0].forEach((pz) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.55, 0.22), matCastAlu);
+        post.position.set(ENGINE_5K.ROCKER_SHAFT_X, 5.32, pz);
+        rockerGroup.add(post);
+      });
+
+      // Grup Pushrod & Lifter (terpisah sedikit ke +X saat Exploded View)
+      const pushrodMasterGroup = new THREE.Group();
+      engineRoot.add(pushrodMasterGroup);
+      registerExplode(pushrodMasterGroup, new THREE.Vector3(1.65, 1.1, 0));
+
+      // Bangun 8 Set Lengkap: Lifter -> Pushrod -> Rocker Arm -> Katup & Pegas
+      VALVES_LAYOUT.forEach((v, i) => {
+        // 1. Lifter / Tappet di atas camshaft
+        const lifter = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.16, 0.42, 16),
+          matDarkSteel
+        );
+        lifter.position.set(ENGINE_5K.CAM_X, ENGINE_5K.CAM_Y + 0.45, v.z);
+        pushrodMasterGroup.add(lifter);
+
+        // 2. Batang Penekan (Pushrod) miring halus dari Lifter (x=1.56, y=1.7) ke Rocker (x=1.22, y=5.5)
+        const prLen = 3.85;
+        const pushrod = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.048, 0.048, prLen, 10),
+          matForgedSteel
+        );
+        pushrod.position.set(1.40, 3.60, v.z);
+        pushrod.rotation.z = 0.09; // Miring ringan menuju ujung kanan rocker arm
+        pushrodMasterGroup.add(pushrod);
+        if (i === 1) hotspotAnchors.pushrod = pushrod;
+
+        // 3. Pelatuk Klep (Rocker Arm) berporos di (ROCKER_SHAFT_X, ROCKER_SHAFT_Y)
+        const rockerPivot = new THREE.Group();
+        rockerPivot.position.set(ENGINE_5K.ROCKER_SHAFT_X, ENGINE_5K.ROCKER_SHAFT_Y, v.z);
+        const armMesh = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.17, 0.20), matCastAlu);
+        armMesh.position.x = 0.02;
+        const adjScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.28, 8), matBrass);
+        adjScrew.position.set(0.62, 0.06, 0); // Baut penyetel celah katup khas OHV!
+        rockerPivot.add(armMesh, adjScrew);
+        rockerGroup.add(rockerPivot);
+
+        // 4. Katup (Valve) & Pegas Katup (Valve Spring) di dalam kepala silinder
+        const valveHolder = new THREE.Group();
+        valveHolder.position.set(-0.02, 3.92, v.z);
+        headGroup.add(valveHolder);
+
+        const valveMoving = new THREE.Group();
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 1.52, 12), matForgedSteel);
+        stem.position.y = 0.76;
+        const headDisc = new THREE.Mesh(
+          new THREE.CylinderGeometry(v.type === 'IN' ? 0.28 : 0.24, 0.07, 0.11, 20),
+          v.type === 'IN' ? matPistonAlu : matCopper
+        );
+        headDisc.position.y = 0.02;
+        const retainer = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.08, 16), matDarkSteel);
+        retainer.position.y = 1.44;
+        valveMoving.add(stem, headDisc, retainer);
+        valveHolder.add(valveMoving);
+
+        const springMesh = createHelicalSpring(0.15, 0.96, 5.5, v.type === 'IN' ? matBrass : matCopper);
+        springMesh.position.y = 0.48;
+        valveHolder.add(springMesh);
+
+        valveAssemblies.push({
+          cylIdx: v.cylIdx,
+          type: v.type,
+          lifter,
+          lifterBaseY: lifter.position.y,
+          pushrod,
+          pushrodBaseY: pushrod.position.y,
+          rocker: rockerPivot,
+          valve: valveMoving,
+          spring: springMesh
+        });
+      });
+
+      // Tutup Klep (Valve Cover) dengan Embos "TOYOTA 5K • OHV" & Tutup Oli
+      const valveCoverGroup = new THREE.Group();
+      engineRoot.add(valveCoverGroup);
+      registerExplode(valveCoverGroup, new THREE.Vector3(0, 4.35, 0));
+
+      const vcTex = createValveCoverTexture();
+      const vcTopMat = new THREE.MeshStandardMaterial({
+        map: vcTex,
+        metalness: 0.45,
+        roughness: 0.38,
+        transparent: true,
+        opacity: 0.26,
+        depthWrite: false
+      });
+      cutawayMaterials.push({ mat: vcTopMat, cutawayOpacity: 0.26 });
+
+      const vcSideMat = createCutawayMat(0x334155, 0.65, 0.35, 0.22);
+      const vcMaterials = [vcSideMat, vcSideMat, vcTopMat, vcSideMat, vcSideMat, vcSideMat];
+      const vcBox = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.05, 8.25), vcMaterials);
+      vcBox.position.set(0.32, 5.72, 0);
+      valveCoverGroup.add(vcBox);
+
+      // Tutup Pengisian Oli (Oil Filler Cap) di bagian depan tutup klep
+      const oilCap = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.32, 0.24, 20), matDarkSteel);
+      oilCap.position.set(0.32, 6.32, 2.75);
+      const oilCapRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.03, 8, 24).rotateX(Math.PI / 2), matBrass);
+      oilCapRing.position.set(0.32, 6.42, 2.75);
+      valveCoverGroup.add(oilCap, oilCapRing);
+
+      // ==========================================================================
+      // F. SISI NON-CROSSFLOW (-X): INTAKE MANIFOLD, EXHAUST MANIFOLD 4-1,
+      //    KARBURATOR AISIN 2-BARREL & FILTER UDARA BULAT ("PANCI" KIJANG)
+      // ==========================================================================
+      const manifoldGroup = new THREE.Group();
+      engineRoot.add(manifoldGroup);
+      registerExplode(manifoldGroup, new THREE.Vector3(-2.3, 0.6, 0));
+
+      // Intake Manifold Aluminium (4 runner melengkung bertemu di plenum tengah z=0)
+      const intakePlenum = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.55, 2.15), matCastAlu);
+      intakePlenum.position.set(-2.35, 4.55, 0);
+      manifoldGroup.add(intakePlenum);
+
+      [2.78, 1.42, -1.42, -2.78].forEach((iz) => {
+        const c = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-1.35, 4.45, iz),
+          new THREE.Vector3(-2.15, 4.55, iz * 0.62),
+          new THREE.Vector3(-2.35, 4.55, iz * 0.22)
+        ]);
+        manifoldGroup.add(new THREE.Mesh(new THREE.TubeGeometry(c, 16, 0.24, 12, false), matCastAlu));
+      });
+
+      // Exhaust Manifold Besi Tuang 4-1 (di sisi yang SAMA: -X, sedikit di bawah intake!)
+      [3.52, 0.68, -0.68, -3.52].forEach((ez) => {
+        const ec = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-1.35, 4.18, ez),
+          new THREE.Vector3(-2.55, 3.85, ez * 0.72),
+          new THREE.Vector3(-2.85, 2.95, ez * 0.18),
+          new THREE.Vector3(-2.85, 2.15, 0)
+        ]);
+        manifoldGroup.add(new THREE.Mesh(new THREE.TubeGeometry(ec, 18, 0.24, 12, false), matCastExhaust));
+      });
+
+      // Collector & Downpipe Knalpot keluar ke bawah-belakang
+      const downpipeCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-2.85, 2.25, 0),
+        new THREE.Vector3(-2.85, 0.65, -0.45),
+        new THREE.Vector3(-2.65, -0.85, -1.85),
+        new THREE.Vector3(-2.55, -1.35, -4.45)
+      ]);
+      manifoldGroup.add(new THREE.Mesh(new THREE.TubeGeometry(downpipeCurve, 26, 0.30, 14, false), matCastExhaust));
+
+      // KARBURATOR AISIN 2-BARREL DI ATAS PLENUM INTAKE (-2.35, 5.25, 0)
+      const carbGroup = new THREE.Group();
+      carbGroup.position.set(-2.35, 5.32, 0);
+      engineRoot.add(carbGroup);
+      registerExplode(carbGroup, new THREE.Vector3(-2.3, 2.35, 0));
+
+      const carbBody = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.05, 1.38), createCutawayMat(0x94a3b8, 0.8, 0.3, 0.34));
+      carbGroup.add(carbBody);
+
+      // 2 Barrel Venturi (Primary z=+0.28, Secondary z=-0.28) + 2 Katup Kupu-Kupu Interaktif
+      const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.08, 18, 1, true), matDarkSteel);
+      b1.position.z = 0.28;
+      const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 1.08, 18, 1, true), matDarkSteel);
+      b2.position.z = -0.28;
+      carbGroup.add(b1, b2);
+
+      // Katup Kupu-Kupu Primary
+      carbButterflyPrimary = new THREE.Group();
+      carbButterflyPrimary.position.set(0, -0.32, 0.28);
+      const discP = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 18), matBrass);
+      const shaftP = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.35, 10).rotateZ(Math.PI / 2), matForgedSteel);
+      carbButterflyPrimary.add(discP, shaftP);
+      carbGroup.add(carbButterflyPrimary);
+
+      // Katup Kupu-Kupu Secondary
+      carbButterflySecondary = new THREE.Group();
+      carbButterflySecondary.position.set(0, -0.32, -0.28);
+      const discS = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 18), matBrass);
+      const shaftS = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.35, 10).rotateZ(Math.PI / 2), matForgedSteel);
+      carbButterflySecondary.add(discS, shaftS);
+      carbGroup.add(carbButterflySecondary);
+
+      // Mangkuk Pelampung kaca intip (Sight Glass khas Aisin Kijang!)
+      const floatBowl = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.65, 0.72), matCastAlu);
+      floatBowl.position.set(-0.68, -0.05, 0.15);
+      const sightGlass = new THREE.Mesh(
+        new THREE.CircleGeometry(0.14, 16),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      sightGlass.rotation.y = -Math.PI / 2;
+      sightGlass.position.set(-0.96, -0.05, 0.15);
+      carbGroup.add(floatBowl, sightGlass);
+
+      hotspotAnchors.carb = carbBody;
+
+      // RUMAH FILTER UDARA BULAT ("PANCI" KHAS TOYOTA KIJANG)
+      const airFilterGroup = new THREE.Group();
+      airFilterGroup.position.set(-2.35, 6.42, 0);
+      engineRoot.add(airFilterGroup);
+      registerExplode(airFilterGroup, new THREE.Vector3(-2.3, 4.15, 0));
+
+      const panHousing = new THREE.Mesh(new THREE.CylinderGeometry(1.78, 1.72, 0.92, 36), matFilterCut);
+      const filterPaper = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.42, 1.42, 0.72, 32, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.75, side: THREE.DoubleSide })
+      );
+      const wingNut = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.12), matForgedSteel);
+      wingNut.position.y = 0.52;
+      // Corong Snorkel hisap udara menghadap depan (+Z)
+      const snorkel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.38, 1.85, 16).rotateX(Math.PI / 2),
+        matFilterCut
+      );
+      snorkel.position.set(0.35, -0.05, 2.35);
+      airFilterGroup.add(panHousing, filterPaper, wingNut, snorkel);
+
+      // ==========================================================================
+      // G. SISI PENGAPIAN (+X): 4 BUSI, DISTRIBUTOR (DELCO), KOIL & KABEL BUSI
+      // ==========================================================================
+      const ignitionGroup = new THREE.Group();
+      engineRoot.add(ignitionGroup);
+      registerExplode(ignitionGroup, new THREE.Vector3(2.45, 0.65, 0));
+
+      // 4 Busi miring masuk ke sisi +X ruang bakar
+      const sparkPlugTips = [];
+      ENGINE_5K.CYL_Z.forEach((cz) => {
+        const spG = new THREE.Group();
+        spG.position.set(1.38, 4.22, cz);
+        spG.rotation.z = -1.12;
+        const hex = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.35, 6), matForgedSteel);
+        const cer = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.09, 0.10, 0.52, 14),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 })
+        );
+        cer.position.y = 0.38;
+        const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 12), matDarkSteel);
+        boot.position.y = 0.66;
+        spG.add(hex, cer, boot);
+        ignitionGroup.add(spG);
+
+        // Koordinat ujung konektor kabel busi dalam frame ignitionGroup
+        sparkPlugTips.push(new THREE.Vector3(2.05, 4.55, cz));
+      });
+
+      // DISTRIBUTOR (DELCO) menancap miring ke poros camshaft di (x=2.45, y=2.65, z=0.25)
+      const delcoGroup = new THREE.Group();
+      delcoGroup.position.set(2.55, 2.75, 0.25);
+      delcoGroup.rotation.z = -0.62;
+      ignitionGroup.add(delcoGroup);
+
+      const delcoShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.35, 16), matCastAlu);
+      delcoShaft.position.y = -0.65;
+      const delcoBody = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.56, 0.65, 24), matCastAlu);
+      const delcoCap = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.63, 0.72, 24), matDelcoCapCut);
+      delcoCap.position.y = 0.68;
+
+      // Vacuum Advancer bulat di samping bodi Delco
+      const vacPod = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 18).rotateZ(Math.PI / 2), matBrass);
+      vacPod.position.set(0.75, 0.05, 0.38);
+
+      // Rotor Delco berputar 1/2 kecepatan engkol di dalam tutup transparan
+      delcoRotorGroup = new THREE.Group();
+      delcoRotorGroup.position.y = 0.48;
+      const rotorHub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.24, 14), matDarkSteel);
+      const rotorTip = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.10, 0.14), matBrass);
+      rotorTip.position.set(0.22, 0.06, 0);
+      delcoRotorGroup.add(rotorHub, rotorTip);
+
+      // 4 Terminal Tutup Delco sesuai urutan melingkar 1 - 3 - 4 - 2 (sudut 0°, 90°, 180°, 270°)
+      const terminalLocalOffsets = [
+        new THREE.Vector3( 0.38, 1.05,  0.00), // Sil 1 (0°)
+        new THREE.Vector3( 0.00, 1.05, -0.38), // Sil 2 (270° -> urutan ke-4)
+        new THREE.Vector3( 0.00, 1.05,  0.38), // Sil 3 (90° -> urutan ke-2)
+        new THREE.Vector3(-0.38, 1.05,  0.00)  // Sil 4 (180° -> urutan ke-3)
+      ];
+      terminalLocalOffsets.forEach((tp) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.26, 10), matDelcoCapCut);
+        post.position.copy(tp);
+        delcoGroup.add(post);
+      });
+      const centerPost = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.28, 12), matDelcoCapCut);
+      centerPost.position.set(0, 1.08, 0);
+
+      delcoGroup.add(delcoShaft, delcoBody, delcoCap, vacPod, delcoRotorGroup, centerPost);
+      hotspotAnchors.delco = delcoCap;
+
+      // TABUNG KOIL PENGAPIAN DI DEKAT DELCO
+      const coilGroup = new THREE.Group();
+      coilGroup.position.set(3.25, 2.25, 2.15);
+      ignitionGroup.add(coilGroup);
+
+      const coilCan = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.36, 0.36, 1.25, 22),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.3 })
+      );
+      const coilTop = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.25, 18), matDarkSteel);
+      coilTop.position.y = 0.72;
+      delcoCoilGlow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.15 })
+      );
+      delcoCoilGlow.position.y = 0.92;
+      coilGroup.add(coilCan, coilTop, delcoCoilGlow);
+      hotspotAnchors.coil = coilCan;
+
+      // Hitung posisi dunia lokal terminal Delco untuk merutekan 4 Kabel Busi yang menyala berurutan!
+      delcoGroup.updateMatrix();
+      const centerWireEnd = new THREE.Vector3(0, 1.15, 0).applyMatrix4(delcoGroup.matrix);
+
+      // Kabel Tegangan Tinggi Koil -> Tengah Delco
+      const htCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(3.25, 3.12, 2.15),
+        new THREE.Vector3(3.35, 3.85, 1.25),
+        centerWireEnd
+      ]);
+      ignitionGroup.add(new THREE.Mesh(
+        new THREE.TubeGeometry(htCurve, 20, 0.045, 8, false),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+      ));
+
+      // 4 Kabel Busi (Sil 1, 2, 3, 4) dengan material emissive yang berkedip saat giliran pengapian!
+      ENGINE_5K.CYL_Z.forEach((cz, idx) => {
+        const startPt = terminalLocalOffsets[idx].clone().add(new THREE.Vector3(0, 0.12, 0)).applyMatrix4(delcoGroup.matrix);
+        const endPt = sparkPlugTips[idx];
+        const midPt = new THREE.Vector3(
+          2.95 + (idx === 0 || idx === 3 ? 0.25 : 0.05),
+          4.45 + (idx * 0.08),
+          (startPt.z + endPt.z) * 0.5
+        );
+        const wCurve = new THREE.CatmullRomCurve3([startPt, midPt, endPt]);
+        const wMat = new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
+          emissive: 0x38bdf8,
+          emissiveIntensity: 0.0,
+          roughness: 0.45
+        });
+        const wMesh = new THREE.Mesh(new THREE.TubeGeometry(wCurve, 22, 0.042, 8, false), wMat);
+        ignitionGroup.add(wMesh);
+        sparkWireMeshes.push(wMesh);
+      });
+
+      // ==========================================================================
+      // H. SISTEM PENDINGIN & AKSESORIS DEPAN: WATER PUMP, KIPAS 4-BILAH, ALTERNATOR & V-BELT
+      // ==========================================================================
+      const frontAccGroup = new THREE.Group();
+      engineRoot.add(frontAccGroup);
+      registerExplode(frontAccGroup, new THREE.Vector3(0, 0, 2.15));
+
+      // Rumah Pompa Air (Water Pump) di depan blok atas
+      const wpBody = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.68, 0.55, 22).rotateX(Math.PI / 2), matCastAlu);
+      wpBody.position.set(0, 2.65, 4.68);
+      frontAccGroup.add(wpBody);
+
+      // Pulley Water Pump + Kipas Radiator 4-Bilah Khas Toyota Kijang!
+      waterPumpPulley = new THREE.Group();
+      waterPumpPulley.position.set(0, 2.65, 5.05);
+      frontAccGroup.add(waterPumpPulley);
+
+      const wpWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.24, 24).rotateX(Math.PI / 2), matDarkSteel);
+      waterPumpPulley.add(wpWheel);
+
+      fanGroup = new THREE.Group();
+      fanGroup.position.z = 0.42;
+      waterPumpPulley.add(fanGroup);
+
+      const fanHub = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.28, 18).rotateX(Math.PI / 2), matDarkSteel);
+      fanGroup.add(fanHub);
+
+      // 4 Bilah Kipas Plastik Kuning-Oranye Klasik Kijang
+      const bladeMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.42, metalness: 0.15 });
+      for (let b = 0; b < 4; b++) {
+        const bHolder = new THREE.Group();
+        bHolder.rotation.z = (b * Math.PI) / 2;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.48, 0.055), bladeMat);
+        blade.position.y = 0.92;
+        blade.rotation.y = 0.44; // Sudut pitch baling-baling
+        bHolder.add(blade);
+        fanGroup.add(bHolder);
+      }
+      hotspotAnchors.fan = fanHub;
+
+      // Alternator di sisi -X depan (x = -2.15, y = 1.35, z = 4.35)
+      const altBody = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 1.15, 22).rotateX(Math.PI / 2), matCastAlu);
+      altBody.position.set(-2.15, 1.35, 4.25);
+      frontAccGroup.add(altBody);
+
+      altPulley = new THREE.Group();
+      altPulley.position.set(-2.15, 1.35, 5.05);
+      const altWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 20).rotateX(Math.PI / 2), matBrass);
+      const altFin = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 0.04), matForgedSteel);
+      altFin.position.z = -0.14;
+      altPulley.add(altWheel, altFin);
+      frontAccGroup.add(altPulley);
+
+      // V-Belt Segitiga melingkari Crank Pulley (0,0) -> Water Pump (0,2.65) -> Alternator (-2.15,1.35)
+      vBeltCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3( 0.62,  0.00, 5.05),
+        new THREE.Vector3( 0.50,  2.68, 5.05),
+        new THREE.Vector3(-0.18,  3.15, 5.05),
+        new THREE.Vector3(-2.38,  1.58, 5.05),
+        new THREE.Vector3(-2.35,  1.05, 5.05),
+        new THREE.Vector3(-0.22, -0.64, 5.05)
+      ], true);
+      const beltTube = new THREE.Mesh(
+        new THREE.TubeGeometry(vBeltCurve, 64, 0.075, 8, true),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.88 })
+      );
+      frontAccGroup.add(beltTube);
+
+      // Penanda gerak sabuk V-Belt (18 titik putih tipis menyusuri sabuk)
+      const bMarkGeo = new THREE.BoxGeometry(0.11, 0.11, 0.17);
+      const bMarkMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8 });
+      for (let i = 0; i < 18; i++) {
+        const m = new THREE.Mesh(bMarkGeo, bMarkMat);
+        frontAccGroup.add(m);
+        vBeltBeads.push({ mesh: m, u: i / 18 });
+      }
+    }
+
+    // Membangun Rantai Timing 1:2 & Cover Timing Depan
+    function buildTimingChain(parent, matSteel, matBrass, matCoverCut) {
+      const tcGroup = new THREE.Group();
+      parent.add(tcGroup);
+      registerExplode(tcGroup, new THREE.Vector3(0, 0, 1.15));
+
+      const z = 4.42;
+      const cx1 = 0, cy1 = 0, r1 = 0.44;
+      const cx2 = ENGINE_5K.CAM_X, cy2 = ENGINE_5K.CAM_Y, r2 = 0.86;
+      const dx = cx2 - cx1, dy = cy2 - cy1;
+      const dist = Math.hypot(dx, dy);
+      const baseAng = Math.atan2(dy, dx);
+      const alpha = Math.acos((r1 - r2) / dist);
+
+      const pts = [];
+      // Busur sekitar Crankshaft Sprocket
+      const a1Start = baseAng + alpha;
+      const a1End = baseAng + Math.PI * 2 - alpha;
+      for (let i = 0; i < 16; i++) {
+        const a = a1Start + (a1End - a1Start) * (i / 16);
+        pts.push(new THREE.Vector3(cx1 + r1 * Math.cos(a), cy1 + r1 * Math.sin(a), z));
+      }
+      // Busur sekitar Camshaft Sprocket
+      const a2Start = baseAng - alpha;
+      const a2End = baseAng + alpha;
+      for (let i = 0; i < 24; i++) {
+        const a = a2Start + (a2End - a2Start) * (i / 24);
+        pts.push(new THREE.Vector3(cx2 + r2 * Math.cos(a), cy2 + r2 * Math.sin(a), z));
+      }
+
+      timingChainCurve = new THREE.CatmullRomCurve3(pts, true);
+      timingChainLen = timingChainCurve.getLength();
+
+      const numLinks = 34;
+      const linkGeo = new THREE.BoxGeometry(0.14, 0.20, 0.22);
+      for (let i = 0; i < numLinks; i++) {
+        const lm = new THREE.Mesh(linkGeo, i % 3 === 0 ? matBrass : matSteel);
+        tcGroup.add(lm);
+        timingChainLinks.push(lm);
+      }
+
+      // Cover Timing Depan (Transparan di Mode Cutaway)
+      const timingCover = new THREE.Mesh(new THREE.BoxGeometry(3.15, 2.75, 0.52), matCoverCut);
+      timingCover.position.set(0.68, 0.85, 4.58);
+      tcGroup.add(timingCover);
+
+      hotspotAnchors.timing = timingCover;
+    }
+
+    // ----------------------------------------------------------------------------
+    // 7. SISTEM PARTIKEL 3D: KABUT KARBURATOR (HISAP) & GAS BUANG (EXHAUST)
+    // ----------------------------------------------------------------------------
+    function buildParticleSystems() {
+      // A. Kabut Bahan Bakar-Udara (Biru/Cyan dari Karburator menuju Silinder yang sedang Hisap)
+      const iGeo = new THREE.BufferGeometry();
+      intakePos = new Float32Array(INTAKE_P_COUNT * 3);
+      intakeVel = new Float32Array(INTAKE_P_COUNT * 3);
+      intakeAges = new Float32Array(INTAKE_P_COUNT);
+      for (let i = 0; i < INTAKE_P_COUNT; i++) {
+        intakePos[i * 3 + 1] = -999;
+        intakeAges[i] = 99;
+      }
+      iGeo.setAttribute('position', new THREE.BufferAttribute(intakePos, 3));
+      intakeParticles = new THREE.Points(
+        iGeo,
+        new THREE.PointsMaterial({
+          color: 0x38bdf8,
+          size: 0.14,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      engineRoot.add(intakeParticles);
+
+      // B. Partikel Gas Buang keluar dari Downpipe Exhaust Manifold 4-1
+      const eGeo = new THREE.BufferGeometry();
+      exPos = new Float32Array(EXHAUST_P_COUNT * 3);
+      exVel = new Float32Array(EXHAUST_P_COUNT * 3);
+      exAges = new Float32Array(EXHAUST_P_COUNT);
+      for (let i = 0; i < EXHAUST_P_COUNT; i++) {
+        exPos[i * 3 + 1] = -999;
+        exAges[i] = 99;
+      }
+      eGeo.setAttribute('position', new THREE.BufferAttribute(exPos, 3));
+      exhaustParticles = new THREE.Points(
+        eGeo,
+        new THREE.PointsMaterial({
+          color: 0x94a3b8,
+          size: 0.28,
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false
+        })
+      );
+      engineRoot.add(exhaustParticles);
+    }
+
+    function updateParticleSystems(dt, activeIntakeCylZ) {
+      const effDt = dt * Math.max(0.25, simState.timeScale);
+      const running = simState.ignitionOn && simState.rpm > 180;
+
+      // 1. Partikel Kabut Karburator -> Ruang Bakar Silinder yang sedang Hisap
+      let spawnIn = (running && activeIntakeCylZ !== null) ? Math.ceil(3 + (simState.throttlePct / 100) * 6) : 0;
+      for (let i = 0; i < INTAKE_P_COUNT; i++) {
+        intakeAges[i] += effDt;
+        if (intakeAges[i] > 0.52) {
+          if (!simState.isPaused && spawnIn > 0) {
+            spawnIn--;
+            intakeAges[i] = Math.random() * 0.04;
+            // Mulai dari venturi bawah Karburator (-2.35, 4.75, 0) menuju silinder aktif (0, 3.6, activeIntakeCylZ)
+            intakePos[i * 3] = -2.35 + (Math.random() - 0.5) * 0.25;
+            intakePos[i * 3 + 1] = 4.78 + (Math.random() - 0.5) * 0.25;
+            intakePos[i * 3 + 2] = (Math.random() - 0.5) * 0.35;
+
+            const spd = 2.0 + (simState.rpm / ENGINE_5K.MAX_RPM) * 2.5;
+            intakeVel[i * 3] = (0 - intakePos[i * 3]) * spd;
+            intakeVel[i * 3 + 1] = (3.45 - intakePos[i * 3 + 1]) * spd;
+            intakeVel[i * 3 + 2] = (activeIntakeCylZ - intakePos[i * 3 + 2]) * spd;
+          } else {
+            intakePos[i * 3 + 1] = -999;
+          }
+        } else if (!simState.isPaused) {
+          intakePos[i * 3] += intakeVel[i * 3] * effDt;
+          intakePos[i * 3 + 1] += intakeVel[i * 3 + 1] * effDt;
+          intakePos[i * 3 + 2] += intakeVel[i * 3 + 2] * effDt;
+        }
+      }
+      intakeParticles.geometry.attributes.position.needsUpdate = true;
+
+      // 2. Partikel Gas Buang dari Ujung Downpipe Exhaust Manifold (-2.55, -1.35, -4.45)
+      let spawnEx = running ? Math.ceil(2 + (simState.throttlePct / 100) * 4) : 0;
+      for (let i = 0; i < EXHAUST_P_COUNT; i++) {
+        exAges[i] += effDt;
+        if (exAges[i] > 1.15) {
+          if (!simState.isPaused && spawnEx > 0) {
+            spawnEx--;
+            exAges[i] = Math.random() * 0.08;
+            const expX = simState.explodeFactor * -2.3;
+            const expY = simState.explodeFactor * 0.6;
+            exPos[i * 3] = -2.55 + expX + (Math.random() - 0.5) * 0.16;
+            exPos[i * 3 + 1] = -1.35 + expY + (Math.random() - 0.5) * 0.16;
+            exPos[i * 3 + 2] = -4.55 + (Math.random() - 0.5) * 0.16;
+
+            const puff = 2.4 + (simState.rpm / ENGINE_5K.MAX_RPM) * 4.2;
+            exVel[i * 3] = (Math.random() - 0.5) * 0.5;
+            exVel[i * 3 + 1] = 0.25 + Math.random() * 0.45;
+            exVel[i * 3 + 2] = -puff * (0.85 + Math.random() * 0.35);
+          } else {
+            exPos[i * 3 + 1] = -999;
+          }
+        } else if (!simState.isPaused) {
+          exPos[i * 3] += exVel[i * 3] * effDt;
+          exPos[i * 3 + 1] += exVel[i * 3 + 1] * effDt;
+          exPos[i * 3 + 2] += exVel[i * 3 + 2] * effDt;
+          exVel[i * 3 + 2] *= 0.98;
+        }
+      }
+      exhaustParticles.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // ----------------------------------------------------------------------------
+    // 8. HOTSPOT LABEL 3D INTERAKTIF (10 KOMPONEN UTAMA TOYOTA 5K)
+    // ----------------------------------------------------------------------------
+    function initHotspotUI() {
+      const layer = document.getElementById('hotspot-layer');
+      layer.innerHTML = '';
+
+      HOTSPOTS_DATA.forEach((hs) => {
+        const btn = document.createElement('button');
+        btn.className = 'hotspot-pin flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/85 hover:bg-amber-950/90 text-[11px] font-medium text-slate-100 border border-amber-400/55 shadow-lg backdrop-blur-md';
+        btn.innerHTML = `
+          <span class="relative flex h-2 w-2">
+            <span class="hotspot-pulse absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-amber-400"></span>
+          </span>
+          <span>${hs.label}</span>
+        `;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          document.getElementById('hs-category').textContent = hs.category;
+          document.getElementById('hs-title').textContent = hs.title;
+          document.getElementById('hs-desc').textContent = hs.desc;
+          document.getElementById('hs-spec').textContent = hs.spec;
+          document.getElementById('hotspot-card').classList.remove('hidden');
+        });
+        layer.appendChild(btn);
+        hotspotElements[hs.id] = btn;
+      });
+    }
+
+    function updateHotspotsProjection() {
+      const layer = document.getElementById('hotspot-layer');
+      if (!simState.showHotspots) {
+        layer.style.display = 'none';
+        return;
+      }
+      layer.style.display = 'block';
+
+      const v = new THREE.Vector3();
+      HOTSPOTS_DATA.forEach((hs) => {
+        const el = hotspotElements[hs.id];
+        const anchor = hotspotAnchors[hs.anchorKey];
+        if (!el || !anchor) return;
+
+        anchor.getWorldPosition(v);
+        v.project(camera);
+
+        if (v.z > 1.0) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          return;
+        }
+        el.style.left = `${(v.x * 0.5 + 0.5) * window.innerWidth}px`;
+        el.style.top = `${(-v.y * 0.5 + 0.5) * window.innerHeight}px`;
+        el.style.opacity = '1';
+        el.style.pointerEvents = 'auto';
+      });
+    }
+
+    // ----------------------------------------------------------------------------
+    // 9. KURVA DYNO MINI TOYOTA KIJANG 5K (70 HP @ 5.200 RPM, 118 NM @ 3.200 RPM)
+    // ----------------------------------------------------------------------------
+    function get5KDynoMetrics(rpm) {
+      // Kurva torsi gemuk putaran bawah-menengah khas 5K OHV (Peak 118 Nm @ 3.200 RPM)
+      const diff = (rpm - 3200) / 2950;
+      let wotTorque = 118.0 * Math.exp(-0.56 * diff * diff);
+      if (rpm > 5200) {
+        wotTorque -= ((rpm - 5200) / 800) * 14.0;
+      }
+      wotTorque = Math.max(55, Math.min(118, wotTorque));
+
+      // Daya HP = (Torque_Nm * RPM) / 7023 -> kalibrasi tepat 70.0 HP @ 5.200 RPM
+      const wotHp = Math.min(70.5, (wotTorque * rpm) / 7023);
+
+      const load = 0.14 + 0.86 * Math.pow(simState.throttlePct / 100, 0.85);
+      const active = simState.ignitionOn && rpm > 200;
+      return {
+        wotTorque,
+        wotHp,
+        actualTorque: active ? wotTorque * load : 0,
+        actualHp: active ? wotHp * load : 0
+      };
+    }
+
+    function drawMiniDynoChart() {
+      const canvas = document.getElementById('dyno-canvas');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      const padL = 24, padR = 10, padT = 10, padB = 16;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+
+      ctx.clearRect(0, 0, w, h);
+
+      const minRpm = 800, maxRpm = 6000;
+      const maxNm = 130, maxHp = 80;
+
+      const rpmToX = (r) => padL + ((r - minRpm) / (maxRpm - minRpm)) * plotW;
+      const nmToY = (v) => padT + plotH - (Math.min(maxNm, Math.max(0, v)) / maxNm) * plotH;
+      const hpToY = (v) => padT + plotH - (Math.min(maxHp, Math.max(0, v)) / maxHp) * plotH;
+
+      // Grid horizontal
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.45)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + (plotH * i) / 4;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+      }
+
+      // Zona Redline > 5.500 RPM
+      const rlX = rpmToX(5500);
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+      ctx.fillRect(rlX, padT, w - padR - rlX, plotH);
+
+      // Label Sumbu
+      ctx.fillStyle = '#64748b';
+      ctx.font = '8.5px JetBrains Mono, monospace';
+      ctx.fillText('80H', 2, padT + 6);
+      ctx.fillText('40H', 2, padT + plotH * 0.5 + 3);
+      ctx.fillText('0', 10, padT + plotH);
+      ctx.fillText('1K', rpmToX(1000) - 5, h - 4);
+      ctx.fillText('3.2K', rpmToX(3200) - 10, h - 4);
+      ctx.fillText('5.2K', rpmToX(5200) - 11, h - 4);
+
+      // Kurva Torsi WOT (Amber - puncak 118 Nm @ 3.200 RPM)
+      ctx.beginPath();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 1.9;
+      for (let r = minRpm; r <= maxRpm; r += 150) {
+        const d = get5KDynoMetrics(r);
+        const x = rpmToX(r);
+        const y = nmToY(d.wotTorque);
+        if (r === minRpm) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Kurva Daya HP WOT (Cyan - puncak 70 HP @ 5.200 RPM)
+      ctx.beginPath();
+      ctx.strokeStyle = '#06b6d4';
+      ctx.lineWidth = 2.1;
+      for (let r = minRpm; r <= maxRpm; r += 150) {
+        const d = get5KDynoMetrics(r);
+        const x = rpmToX(r);
+        const y = hpToY(d.wotHp);
+        if (r === minRpm) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Garis Vertikal & Titik Indikator RPM Aktual
+      const curRpm = Math.max(minRpm, Math.min(maxRpm, simState.rpm));
+      const curX = rpmToX(curRpm);
+      const curD = get5KDynoMetrics(curRpm);
+
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(curX, padT);
+      ctx.lineTo(curX, padT + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(curX, nmToY(curD.actualTorque), 3.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#22d3ee';
+      ctx.beginPath();
+      ctx.arc(curX, hpToY(curD.actualHp), 4.0, 0, Math.PI * 2);
+      ctx.fill();
+
+      document.getElementById('dyno-hp').textContent = curD.actualHp.toFixed(1);
+      document.getElementById('dyno-nm').textContent = Math.round(curD.actualTorque);
+
+      ctx.restore();
+    }
+
+    // ----------------------------------------------------------------------------
+    // 10. KINEMATIKA 4-SILINDER OHV, FIRING ORDER 1-3-4-2 & TELEMETRI REAL-TIME
+    // ----------------------------------------------------------------------------
+    function computeValveLift(localDeg, centerDeg, halfWidthDeg) {
+      let diff = ((localDeg - centerDeg + 1080) % 720) - 360;
+      if (Math.abs(diff) >= halfWidthDeg) return 0;
+      const u = diff / halfWidthDeg;
+      const c = Math.cos(Math.PI * 0.5 * u);
+      return c * c;
+    }
+
+    function updateKinematicsAndTelemetry(dt) {
+      // 1. Update Starter Cranking & RPM
+      if (simState.isCranking) {
+        simState.crankTimer -= dt;
+        simState.rpm = 290 + Math.sin(simState.crankTimer * 35) * 45;
+        if (simState.crankTimer <= 0) {
+          simState.isCranking = false;
+          simState.rpm = 1250; // Lonjakan hidup awal ("bremmm") sebelum turun ke idle 800
+        }
+      } else {
+        if (simState.ignitionOn) {
+          simState.targetRpm = ENGINE_5K.IDLE_RPM + (simState.throttlePct / 100) * (ENGINE_5K.MAX_RPM - ENGINE_5K.IDLE_RPM);
+        } else {
+          simState.targetRpm = 0;
+        }
+        const rate = simState.targetRpm > simState.rpm ? 4.8 : 2.5;
+        simState.rpm += (simState.targetRpm - simState.rpm) * Math.min(1, dt * rate);
+        if (!simState.ignitionOn && simState.rpm < 15) simState.rpm = 0;
+      }
+
+      // 2. Update Sudut Poros Engkol (0° - 720°)
+      const prevDeg = simState.crankDeg;
+      if (!simState.isPaused && simState.rpm > 1) {
+        const degPerSec = (simState.rpm / 60) * 360 * simState.timeScale;
+        simState.crankDeg = (simState.crankDeg + degPerSec * dt) % 720;
+        document.getElementById('slider-crank').value = Math.floor(simState.crankDeg);
+      }
+
+      const deg = simState.crankDeg;
+      const theta = (deg * Math.PI) / 180;
+
+      // 3. Rotasi Poros Engkol, Poros Nok (1:2), Rotor Delco (1:2) & Kipas Radiator
+      crankshaftGroup.rotation.z = -theta;
+      camshaftGroup.rotation.z = -theta * 0.5;
+
+      // Rotor Delco berputar 1/2 kecepatan engkol searah urutan terminal 1-3-4-2
+      delcoRotorGroup.rotation.y = -(theta * 0.5);
+
+      // Kipas Radiator & Water Pump (rasio ~1.18x Crankshaft) & Alternator (~1.85x)
+      waterPumpPulley.rotation.z = -theta * 1.18;
+      altPulley.rotation.z = -theta * 1.85;
+
+      // Animasi V-Belt Beads
+      if (vBeltCurve && !simState.isPaused && simState.rpm > 1) {
+        const beltSpd = (simState.rpm / 60) * 0.25 * simState.timeScale;
+        vBeltBeads.forEach((b) => {
+          b.u = (b.u + beltSpd * dt) % 1.0;
+          vBeltCurve.getPointAt(b.u, b.mesh.position);
+        });
+      } else if (vBeltCurve) {
+        vBeltBeads.forEach((b) => vBeltCurve.getPointAt(b.u, b.mesh.position));
+      }
+
+      // Animasi Mata Rantai Timing 1:2
+      if (timingChainCurve && timingChainLinks.length > 0) {
+        const travel = (theta * 0.44) % timingChainLen;
+        const baseU = travel / timingChainLen;
+        const n = timingChainLinks.length;
+        for (let i = 0; i < n; i++) {
+          const u = (baseU + i / n) % 1.0;
+          const pt = timingChainCurve.getPointAt(u);
+          const tan = timingChainCurve.getTangentAt(u);
+          timingChainLinks[i].position.copy(pt);
+          timingChainLinks[i].rotation.z = Math.atan2(tan.y, tan.x) - Math.PI * 0.5;
+        }
+      }
+
+      // 4. Katup Kupu-Kupu Karburator Aisin 2-Barrel (Primary 0-100%, Secondary buka > 55%!)
+      const pDeg = 8 + (simState.throttlePct / 100) * 82;
+      const sPct = Math.max(0, (simState.throttlePct - 50) / 50);
+      const sDeg = 4 + sPct * 86;
+      carbButterflyPrimary.rotation.x = (pDeg * Math.PI) / 180;
+      carbButterflySecondary.rotation.x = (sDeg * Math.PI) / 180;
+
+      // 5. Parameter Telemetri Mesin 5K Real-Time
+      const load = simState.throttlePct / 100;
+      const rpmNorm = Math.min(1, simState.rpm / ENGINE_5K.MAX_RPM);
+      const running = simState.ignitionOn && !simState.isCranking && simState.rpm > 350;
+
+      // Vakum Intake (mmHg): Tinggi di idle (~480 mmHg), turun mendekati 60 mmHg saat gas penuh
+      simState.intakeVacMmHg = running
+        ? Math.round(490 - load * 425 + Math.sin(theta * 2) * 6)
+        : 0;
+
+      // Kurva Timing Pengapian Delco (8° dasar + Centrifugal Advance + Vacuum Advance)
+      const centAdv = running ? Math.min(20, Math.max(0, (simState.rpm - 900) / 3600) * 20) : 0;
+      const vacAdv = running ? (simState.intakeVacMmHg / 500) * 10 : 0;
+      simState.ignAdvanceDeg = running ? Math.round(8 + centAdv + vacAdv) : 0;
+
+      // Tekanan Oli (1.5–2.0 bar idle hingga 4.5 bar high RPM)
+      simState.oilPressureBar = running
+        ? (1.5 + rpmNorm * 3.1)
+        : (simState.isCranking ? 0.5 : 0.0);
+
+      // AFR Karburator Aisin (sedikit kaya saat WOT / power valve carb bekerja)
+      simState.afr = load > 0.75 ? (12.6 - (load - 0.75) * 1.2) : (14.2 - load * 0.6);
+
+      // Tegangan Alternator
+      simState.altVolt = running ? (13.8 + rpmNorm * 0.5) : (simState.isCranking ? 10.8 : 12.5);
+
+      // Suhu Coolant
+      const targetTemp = running ? (83 + load * 8 + rpmNorm * 5) : 34;
+      simState.coolantTemp += (targetTemp - simState.coolantTemp) * Math.min(1, dt * 0.16);
+
+      // 6. Kinematika 4 Silinder (Piston, ConRod, Ruang Bakar, Percikan Busi FO 1-3-4-2)
+      let activeIntakeCylZ = null;
+      let anySparkNow = false;
+      simState.activeSparkCyl = -1;
+
+      const r = ENGINE_5K.CRANK_R;
+      const L = ENGINE_5K.ROD_L;
+
+      for (let c = 0; c < 4; c++) {
+        // Posisi Piston Flat-Plane 180°
+        const crankAngleRad = ((deg + ENGINE_5K.CRANK_PHASES[c]) * Math.PI) / 180;
+        const pinX = r * Math.sin(crankAngleRad);
+        const pinY = r * Math.cos(crankAngleRad);
+        const pistonY = pinY + Math.sqrt(L * L - pinX * pinX);
+
+        pistonGroups[c].position.set(0, pistonY, ENGINE_5K.CYL_Z[c]);
+        conRodGroups[c].position.set(pinX, pinY, ENGINE_5K.CYL_Z[c]);
+        conRodGroups[c].rotation.z = Math.atan2(pinX, pistonY - pinY);
+
+        // Sudut Lokal Siklus 4-Tak (0° = TOP Kompresi / Awal Usaha)
+        const localDeg = (deg - ENGINE_5K.FIRING_OFFSETS[c] + 720) % 720;
+        const prevLocalDeg = (prevDeg - ENGINE_5K.FIRING_OFFSETS[c] + 720) % 720;
+
+        // Pemicu suara denyut pembakaran saat melewati 0° TMA Usaha
+        if (running && !simState.isPaused && prevLocalDeg > 600 && localDeg < 120) {
+          engineAudio.triggerCylinderPulse(simState.rpm, simState.throttlePct);
+        }
+
+        // Cek apakah silinder ini sedang dalam fase Usaha / aktif FO
+        if (localDeg < 180) {
+          simState.lastFiringCyl = c + 1;
+        }
+        if (localDeg >= 360 && localDeg < 540) {
+          activeIntakeCylZ = ENGINE_5K.CYL_Z[c];
+        }
+
+        // Visualisasi Ruang Bakar
+        const pTopY = pistonY + ENGINE_5K.PISTON_CROWN_H;
+        const chH = Math.max(0.14, ENGINE_5K.HEAD_DECK_Y - pTopY);
+        const gasM = chamberGasMeshes[c];
+        gasM.position.set(0, pTopY + chH * 0.5, ENGINE_5K.CYL_Z[c]);
+        gasM.scale.y = chH;
+
+        // Percikan Busi (sesaat sebelum 720° hingga 14° setelah TMA)
+        const sparkStart = 720 - Math.max(8, simState.ignAdvanceDeg);
+        const isSparking = running && (localDeg >= sparkStart || localDeg <= 14);
+
+        if (isSparking) {
+          anySparkNow = true;
+          simState.activeSparkCyl = c;
+          sparkArcMeshes[c].material.opacity = 0.96;
+          sparkArcMeshes[c].scale.setScalar(0.85 + Math.random() * 0.55);
+          sparkWireMeshes[c].material.emissiveIntensity = 3.2;
+        } else {
+          sparkArcMeshes[c].material.opacity = 0;
+          sparkWireMeshes[c].material.emissiveIntensity = 0.0;
+        }
+
+        // Warna gas ruang bakar tiap fase
+        if (!running) {
+          gasM.material.opacity = 0.05;
+          gasM.material.color.setHex(0x64748b);
+          sparkLights[c].intensity = 0;
+        } else if (localDeg < 180) {
+          // USAHA (Bola api oranye-kuning menyala)
+          const decay = 1.0 - localDeg / 180;
+          gasM.material.color.setRGB(1.0, 0.45 + decay * 0.45, 0.08);
+          gasM.material.opacity = 0.16 + decay * 0.68;
+          sparkLights[c].intensity = decay * (2.6 + load * 1.6);
+        } else if (localDeg < 360) {
+          // BUANG (Abu-abu keluar)
+          gasM.material.color.setHex(0x64748b);
+          gasM.material.opacity = 0.24;
+          sparkLights[c].intensity = 0;
+        } else if (localDeg < 540) {
+          // HISAP (Kabut biru/cyan masuk)
+          gasM.material.color.setHex(0x38bdf8);
+          gasM.material.opacity = 0.26;
+          sparkLights[c].intensity = 0;
+        } else {
+          // KOMPRESI (Memadat biru ke ungu hangat)
+          const comp = (localDeg - 540) / 180;
+          gasM.material.color.setRGB(0.22 + comp * 0.56, 0.48 - comp * 0.16, 0.96);
+          gasM.material.opacity = 0.24 + comp * 0.30;
+          sparkLights[c].intensity = isSparking ? 3.0 : 0;
+        }
+
+        // Update Badge Status 4 Silinder di Panel Kanan
+        updateCylinderCardUI(c, localDeg, isSparking);
+      }
+
+      // Indikator nyala Koil Pengapian
+      delcoCoilGlow.material.opacity = anySparkNow ? 0.95 : 0.12;
+      delcoCoilGlow.scale.setScalar(anySparkNow ? 1.45 : 0.9);
+
+      // 7. Kinematika 8 Lifter, 8 Pushrod, 8 Rocker Arm & 8 Katup OHV
+      valveAssemblies.forEach((va) => {
+        const localDeg = (deg - ENGINE_5K.FIRING_OFFSETS[va.cylIdx] + 720) % 720;
+        const centerDeg = va.type === 'EX' ? 255 : 465;
+        const liftNorm = computeValveLift(localDeg, centerDeg, 108);
+        const liftDist = liftNorm * ENGINE_5K.VALVE_MAX_LIFT;
+
+        // Lifter & Pushrod terdorong NAIK oleh nok camshaft
+        va.lifter.position.y = va.lifterBaseY + liftDist * 0.72;
+        va.pushrod.position.y = va.pushrodBaseY + liftDist * 0.72;
+
+        // Rocker Arm mengungkit (+X naik -> -X turun menekan katup!)
+        va.rocker.rotation.z = liftNorm * 0.24;
+
+        // Katup terdorong TURUN ke ruang bakar & pegas terkompresi
+        va.valve.position.y = -liftDist;
+        va.spring.scale.y = 1.0 - liftNorm * 0.30;
+      });
+
+      // 8. Update Partikel, Audio, Exploded View, Kamera & UI
+      updateParticleSystems(dt, activeIntakeCylZ);
+      engineAudio.updateContinuous(simState.rpm, simState.throttlePct, simState.isPaused, simState.isCranking);
+      updateExplodedAndCamera(dt);
+      updateMainTelemetryUI(deg);
+    }
+
+    function updateCylinderCardUI(cylIdx, localDeg, isSparking) {
+      const n = cylIdx + 1;
+      const badge = document.getElementById(`cyl-badge-${n}`);
+      const card = document.getElementById(`cyl-card-${n}`);
+      const sparkEl = document.getElementById(`cyl-spark-${n}`);
+
+      sparkEl.style.opacity = isSparking ? '1' : '0';
+
+      if (localDeg < 180) {
+        badge.textContent = 'USAHA';
+        badge.className = 'text-[9px] font-bold py-0.5 rounded bg-amber-500/25 text-amber-300';
+        card.className = 'rounded-lg p-1.5 bg-amber-950/35 border border-amber-400/60 transition-all duration-75';
+      } else if (localDeg < 360) {
+        badge.textContent = 'BUANG';
+        badge.className = 'text-[9px] font-bold py-0.5 rounded bg-slate-500/25 text-slate-300';
+        card.className = 'rounded-lg p-1.5 bg-slate-950/80 border border-slate-700/70 transition-all duration-75';
+      } else if (localDeg < 540) {
+        badge.textContent = 'HISAP';
+        badge.className = 'text-[9px] font-bold py-0.5 rounded bg-sky-500/25 text-sky-300';
+        card.className = 'rounded-lg p-1.5 bg-sky-950/25 border border-sky-500/40 transition-all duration-75';
+      } else {
+        badge.textContent = 'KOMP';
+        badge.className = 'text-[9px] font-bold py-0.5 rounded bg-indigo-500/25 text-indigo-300';
+        card.className = 'rounded-lg p-1.5 bg-indigo-950/25 border border-indigo-500/40 transition-all duration-75';
+      }
+    }
+
+    function updateExplodedAndCamera(dt) {
+      simState.explodeFactor += (simState.targetExplodeFactor - simState.explodeFactor) * Math.min(1, dt * 6.5);
+      explodeParts.forEach((p) => {
+        p.obj.position.copy(p.basePos).addScaledVector(p.offset, simState.explodeFactor);
+      });
+
+      if (simState.camAnimActive) {
+        camera.position.lerp(simState.camTargetPos, Math.min(1, dt * 4.5));
+        controls.target.lerp(simState.camTargetLook, Math.min(1, dt * 4.5));
+        if (camera.position.distanceTo(simState.camTargetPos) < 0.05) {
+          simState.camAnimActive = false;
+        }
+      }
+    }
+
+    function updateMainTelemetryUI(deg) {
+      const degInt = Math.floor(deg);
+      const degFmt = String(degInt).padStart(3, '0') + '°';
+      document.getElementById('val-crank-deg').textContent = degFmt;
+      document.getElementById('tel-deg').textContent = degFmt;
+
+      // LED Firing Order Header (1 - 3 - 4 - 2)
+      [1, 3, 4, 2].forEach((cylNum) => {
+        const el = document.getElementById(`fo-led-${cylNum}`);
+        const isActive = simState.ignitionOn && simState.rpm > 200 && simState.lastFiringCyl === cylNum;
+        const isSpark = simState.activeSparkCyl === (cylNum - 1);
+        if (isSpark) {
+          el.className = 'px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 border border-amber-200 font-extrabold shadow-[0_0_12px_#fbbf24] transition-all duration-75';
+        } else if (isActive) {
+          el.className = 'px-1.5 py-0.5 rounded bg-amber-500/30 text-amber-200 border border-amber-400/70 font-bold transition-all duration-75';
+        } else {
+          el.className = 'px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-bold transition-all duration-75';
+        }
+      });
+
+      document.getElementById('tel-active-cyl').textContent = simState.ignitionOn && simState.rpm > 200
+        ? `Usaha: Sil ${simState.lastFiringCyl}`
+        : 'Mesin Mati';
+
+      // Panduan Penyetelan Celah Katup Dinamis (TOP 1 vs TOP 4)
+      const distTop1 = Math.min(deg, 720 - deg);
+      const distTop4 = Math.abs(deg - 360);
+      const titleEl = document.getElementById('valve-guide-title');
+      const textEl = document.getElementById('valve-guide-text');
+      const guideBox = document.getElementById('valve-guide-box');
+
+      if (distTop4 < distTop1) {
+        titleEl.textContent = 'Panduan Setel Klep 5K (TOP 4 / 360°)';
+        textEl.innerHTML = 'Katup bebas disetel: <strong class="text-white">Sil 2 (EX)</strong>, <strong class="text-white">Sil 3 (IN)</strong>, <strong class="text-white">Sil 4 (IN &amp; EX)</strong>. (Sil 1 overlap)';
+        guideBox.className = distTop4 < 25
+          ? 'rounded-xl p-2.5 bg-cyan-500/20 border border-cyan-400/75 text-[11px] space-y-1 shadow-[0_0_14px_rgba(6,182,212,0.25)]'
+          : 'rounded-xl p-2.5 bg-cyan-500/10 border border-cyan-400/30 text-[11px] space-y-1';
+      } else {
+        titleEl.textContent = 'Panduan Setel Klep 5K (TOP 1 / 0°)';
+        textEl.innerHTML = 'Katup bebas disetel: <strong class="text-white">Sil 1 (IN &amp; EX)</strong>, <strong class="text-white">Sil 2 (IN)</strong>, <strong class="text-white">Sil 3 (EX)</strong>. (Sil 4 overlap)';
+        guideBox.className = distTop1 < 25
+          ? 'rounded-xl p-2.5 bg-amber-500/20 border border-amber-400/75 text-[11px] space-y-1 shadow-[0_0_14px_rgba(245,158,11,0.25)]'
+          : 'rounded-xl p-2.5 bg-amber-500/10 border border-amber-400/30 text-[11px] space-y-1';
+      }
+
+      // RPM & Status Mesin
+      const rpmInt = Math.round(simState.rpm);
+      document.getElementById('tel-rpm').textContent = rpmInt.toLocaleString('id-ID');
+      document.getElementById('tel-rpm-bar').style.width = `${Math.min(100, (rpmInt / ENGINE_5K.REDLINE_RPM) * 100)}%`;
+
+      const statusEl = document.getElementById('engine-status-text');
+      if (simState.isCranking) {
+        statusEl.textContent = 'STARTER CRANKING...';
+        statusEl.className = 'text-xs font-bold text-amber-400 animate-pulse';
+      } else if (!simState.ignitionOn) {
+        statusEl.textContent = 'MESIN MATI (OFF)';
+        statusEl.className = 'text-xs font-bold text-rose-400';
+      } else if (rpmInt >= 5200) {
+        statusEl.textContent = 'PUTARAN PUNCAK (PEAK HP)';
+        statusEl.className = 'text-xs font-bold text-rose-400';
+      } else if (simState.throttlePct > 5) {
+        statusEl.textContent = 'MESIN AKTIF (AKSELERASI)';
+        statusEl.className = 'text-xs font-bold text-cyan-400';
+      } else {
+        statusEl.textContent = 'MESIN HIDUP (IDLE)';
+        statusEl.className = 'text-xs font-bold text-emerald-400';
+      }
+
+      // Pembacaan 7 Sensor & Indikator Mesin 5K
+      document.getElementById('tel-vac').textContent = `${simState.intakeVacMmHg} mmHg`;
+      document.getElementById('tel-ign').textContent = `${simState.ignAdvanceDeg}° BTDC`;
+      document.getElementById('tel-oilp').textContent = `${simState.oilPressureBar.toFixed(1)} bar`;
+      document.getElementById('tel-coolant').textContent = `${simState.coolantTemp.toFixed(1)} °C`;
+      document.getElementById('tel-afr').textContent = `${simState.afr.toFixed(1)} : 1`;
+      document.getElementById('tel-volt').textContent = simState.ignitionOn && rpmInt > 600
+        ? `${simState.altVolt.toFixed(1)} V (Mengisi)`
+        : `${simState.altVolt.toFixed(1)} V (Aki Standby)`;
+    }
+
+    // ----------------------------------------------------------------------------
+    // 11. EVENT LISTENERS KONTROL INTERAKTIF & 6 PRESET KAMERA
+    // ----------------------------------------------------------------------------
+    function setupUIEvents() {
+      // Kunci Kontak ON / OFF + Efek Dinamo Starter Singkat
+      const btnIgn = document.getElementById('btn-ignition');
+      btnIgn.addEventListener('click', () => {
+        simState.ignitionOn = !simState.ignitionOn;
+        if (simState.ignitionOn) {
+          simState.isPaused = false;
+          simState.isCranking = true;
+          simState.crankTimer = 0.68;
+          engineAudio.playStarterSound();
+          btnIgn.textContent = 'KONTAK: ON';
+          btnIgn.className = 'px-3 py-2 rounded-xl font-bold text-xs tracking-wide bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 shadow-[0_0_15px_rgba(16,185,129,0.25)] hover:bg-emerald-500/30 transition whitespace-nowrap';
+        } else {
+          simState.isCranking = false;
+          btnIgn.textContent = 'KONTAK: OFF';
+          btnIgn.className = 'px-3 py-2 rounded-xl font-bold text-xs tracking-wide bg-rose-500/20 text-rose-300 border border-rose-400/50 hover:bg-rose-500/30 transition whitespace-nowrap';
+        }
+      });
+
+      // Slider Bukaan Gas Karburator
+      document.getElementById('slider-throttle').addEventListener('input', (e) => {
+        simState.throttlePct = parseInt(e.target.value, 10);
+        document.getElementById('val-throttle').textContent = simState.throttlePct;
+      });
+
+      // Kecepatan Simulasi: Normal / Slow-Mo 0.15x / Jeda
+      const btnNormal = document.getElementById('btn-speed-normal');
+      const btnSlow = document.getElementById('btn-speed-slow');
+      const btnPause = document.getElementById('btn-speed-pause');
+
+      const styleSpeed = (mode) => {
+        const base = 'py-2 px-1.5 rounded-lg text-xs font-semibold bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-cyan-500/40 transition';
+        const onCyan = 'py-2 px-1.5 rounded-lg text-xs font-semibold bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 transition';
+        const onAmber = 'py-2 px-1.5 rounded-lg text-xs font-semibold bg-amber-500/25 text-amber-200 border border-amber-400/50 transition';
+        btnNormal.className = mode === 'normal' ? onCyan : base;
+        btnSlow.className = mode === 'slow' ? onCyan : base;
+        btnPause.className = mode === 'pause' ? onAmber : base;
+      };
+
+      btnNormal.addEventListener('click', () => {
+        simState.isPaused = false;
+        simState.timeScale = 1.0;
+        document.getElementById('val-timescale').textContent = '1.00x Normal';
+        styleSpeed('normal');
+      });
+
+      btnSlow.addEventListener('click', () => {
+        simState.isPaused = false;
+        simState.timeScale = 0.15;
+        document.getElementById('val-timescale').textContent = '0.15x Slow-Mo';
+        styleSpeed('slow');
+      });
+
+      btnPause.addEventListener('click', () => {
+        simState.isPaused = !simState.isPaused;
+        if (simState.isPaused) {
+          document.getElementById('val-timescale').textContent = 'Dijeda (Pause)';
+          styleSpeed('pause');
+        } else {
+          document.getElementById('val-timescale').textContent = simState.timeScale < 1 ? '0.15x Slow-Mo' : '1.00x Normal';
+          styleSpeed(simState.timeScale < 1 ? 'slow' : 'normal');
+        }
+      });
+
+      // Slider Sudut Engkol Manual (0° - 720°)
+      document.getElementById('slider-crank').addEventListener('input', (e) => {
+        simState.isPaused = true;
+        simState.crankDeg = parseFloat(e.target.value);
+        document.getElementById('val-timescale').textContent = 'Manual Engkol';
+        styleSpeed('pause');
+      });
+
+      // 5 Tombol Lompat Fase & Penyetelan Klep (TOP 1 / Usaha / Buang / TOP 4 / Hisap)
+      const JUMP_ANGLES = {
+        top1: 0,
+        usaha1: 75,
+        buang1: 255,
+        top4: 360,
+        hisap1: 465
+      };
+      document.querySelectorAll('.phase-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-jump');
+          simState.crankDeg = JUMP_ANGLES[key];
+          document.getElementById('slider-crank').value = simState.crankDeg;
+          // Jika lompat ke TOP 1 atau TOP 4, jeda otomatis agar pengguna mudah memeriksa celah katup
+          if (key === 'top1' || key === 'top4') {
+            simState.isPaused = true;
+            document.getElementById('val-timescale').textContent = key === 'top1' ? 'Inspeksi TOP 1' : 'Inspeksi TOP 4';
+            styleSpeed('pause');
+          }
+        });
+      });
+
+      // Toggle Cutaway
+      const btnCut = document.getElementById('btn-cutaway');
+      btnCut.addEventListener('click', () => {
+        simState.cutaway = !simState.cutaway;
+        cutawayMaterials.forEach((item) => {
+          item.mat.opacity = simState.cutaway ? item.cutawayOpacity : 0.96;
+          item.mat.depthWrite = !simState.cutaway;
+          item.mat.needsUpdate = true;
+        });
+        btnCut.textContent = `Cutaway: ${simState.cutaway ? 'ON' : 'OFF'}`;
+        btnCut.className = simState.cutaway
+          ? 'py-2 px-2.5 rounded-xl text-xs font-semibold bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 transition'
+          : 'py-2 px-2.5 rounded-xl text-xs font-semibold bg-slate-800/80 text-slate-300 border border-slate-700 transition';
+      });
+
+      // Toggle Label 3D
+      const btnHs = document.getElementById('btn-hotspots');
+      btnHs.addEventListener('click', () => {
+        simState.showHotspots = !simState.showHotspots;
+        btnHs.textContent = `Label 3D: ${simState.showHotspots ? 'ON' : 'OFF'}`;
+        btnHs.className = simState.showHotspots
+          ? 'py-2 px-2.5 rounded-xl text-xs font-semibold bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 transition'
+          : 'py-2 px-2.5 rounded-xl text-xs font-semibold bg-slate-800/80 text-slate-300 border border-slate-700 transition';
+      });
+
+      // Toggle & Slider Exploded View
+      const btnExp = document.getElementById('btn-explode');
+      const sliderExp = document.getElementById('slider-explode');
+      const syncExplode = (pct) => {
+        simState.targetExplodeFactor = pct / 100;
+        simState.exploded = pct > 0;
+        sliderExp.value = pct;
+        document.getElementById('val-explode').textContent = `${pct}%`;
+        btnExp.textContent = simState.exploded ? 'ON' : 'OFF';
+        btnExp.className = simState.exploded
+          ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 transition'
+          : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-600/60 transition';
+      };
+      btnExp.addEventListener('click', () => syncExplode(simState.exploded ? 0 : 75));
+      sliderExp.addEventListener('input', (e) => syncExplode(parseInt(e.target.value, 10)));
+
+      // 6 Preset Kamera
+      const CAM_PRESETS = {
+        isometric:  { pos: new THREE.Vector3(10.8, 7.2, 10.6),  look: new THREE.Vector3(0.0, 2.7, 0.2) },
+        ohv:        { pos: new THREE.Vector3(8.2, 6.4, 3.6),    look: new THREE.Vector3(0.8, 4.2, 0.5) },
+        delco:      { pos: new THREE.Vector3(8.4, 4.4, 2.2),    look: new THREE.Vector3(2.4, 3.2, 0.8) },
+        carb:       { pos: new THREE.Vector3(-9.5, 6.8, 4.2),   look: new THREE.Vector3(-2.1, 4.8, 0.0) },
+        front:      { pos: new THREE.Vector3(0.4, 2.8, 13.5),   look: new THREE.Vector3(0.0, 2.0, 4.5) },
+        combustion: { pos: new THREE.Vector3(4.8, 4.2, 7.6),    look: new THREE.Vector3(0.0, 2.9, 1.5) }
+      };
+
+      document.querySelectorAll('.cam-preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-cam');
+          const p = CAM_PRESETS[key];
+          if (!p) return;
+          simState.camTargetPos.copy(p.pos);
+          simState.camTargetLook.copy(p.look);
+          simState.camAnimActive = true;
+
+          document.querySelectorAll('.cam-preset-btn').forEach((b) => {
+            b.className = 'cam-preset-btn py-1.5 px-2 rounded-lg bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-cyan-500/40 font-medium transition';
+          });
+          btn.className = 'cam-preset-btn py-1.5 px-2 rounded-lg bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 font-medium transition';
+        });
+      });
+
+      // Kontrol Suara (Mute/Unmute + Slider Volume)
+      const btnSound = document.getElementById('btn-sound');
+      btnSound.addEventListener('click', () => {
+        simState.soundEnabled = !simState.soundEnabled;
+        engineAudio.setEnabled(simState.soundEnabled);
+        document.getElementById('icon-sound-on').classList.toggle('hidden', !simState.soundEnabled);
+        document.getElementById('icon-sound-off').classList.toggle('hidden', simState.soundEnabled);
+        document.getElementById('label-sound').textContent = simState.soundEnabled ? 'Suara: ON' : 'Suara: OFF';
+        btnSound.className = simState.soundEnabled
+          ? 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/50 transition'
+          : 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/90 hover:bg-slate-700/90 text-slate-300 border border-slate-600/50 transition';
+      });
+
+      document.getElementById('slider-volume').addEventListener('input', (e) => {
+        simState.volume = parseInt(e.target.value, 10) / 100;
+        engineAudio.setVolume(simState.volume);
+      });
+
+      // Tutup Kartu Hotspot
+      document.getElementById('hs-close').addEventListener('click', () => {
+        document.getElementById('hotspot-card').classList.add('hidden');
+      });
+
+      // Collapse / Expand Panel Kiri & Kanan
+      let leftCollapsed = false;
+      document.getElementById('toggle-left-panel').addEventListener('click', () => {
+        leftCollapsed = !leftCollapsed;
+        document.getElementById('left-panel-body').classList.toggle('hidden', leftCollapsed);
+        document.getElementById('icon-left-chevron').style.transform = leftCollapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      let rightCollapsed = false;
+      document.getElementById('toggle-right-panel').addEventListener('click', () => {
+        rightCollapsed = !rightCollapsed;
+        document.getElementById('right-panel-body').classList.toggle('hidden', rightCollapsed);
+        document.getElementById('icon-right-chevron').style.transform = rightCollapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      if (window.innerWidth < 640) {
+        rightCollapsed = true;
+        document.getElementById('right-panel-body').classList.add('hidden');
+        document.getElementById('icon-right-chevron').style.transform = 'rotate(180deg)';
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // ----------------------------------------------------------------------------
+    // 12. MAIN ANIMATION LOOP & WINDOW ONLOAD
+    // ----------------------------------------------------------------------------
+    let lastTs = 0;
+
+    function animate(ts) {
+      requestAnimationFrame(animate);
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      try {
+        updateKinematicsAndTelemetry(dt);
+        controls.update();
+        renderer.render(scene, camera);
+        updateHotspotsProjection();
+        drawMiniDynoChart();
+      } catch (err) {
+        console.error('Simulation frame error:', err);
+      }
+    }
+
+    window.onload = function () {
+      initThreeScene();
+      setupUIEvents();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
